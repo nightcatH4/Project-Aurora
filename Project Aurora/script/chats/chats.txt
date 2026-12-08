@@ -1,0 +1,581 @@
+
+mainPromt = progSettings.main_promt or ""
+
+local THEME = {
+	bgColor		   = { 0.10, 0.10, 0.12, 1.0 },
+	sidebarBgColor	= { 0.14, 0.14, 0.17, 1.0 },
+	
+	
+	primaryColor	  = { 0.58, 0.20, 0.92, 1.0 },
+	primaryHover	  = { 0.45, 0.15, 0.75, 1.0 },
+	purpleDark		= { 0.22, 0.12, 0.32, 1.0 },
+	
+	
+	userMsgBg		 = { 0.40, 0.15, 0.65, 0.45 },
+	assistantMsgBg	= { 0.20, 0.20, 0.25, 0.60 },
+	
+	
+	textColor		 = { 0.95, 0.95, 0.98, 1.0 },
+	textDimColor	  = { 0.60, 0.60, 0.65, 1.0 },
+	strokeColor	   = { 0.68, 0.35, 0.98, 0.8 },
+	strokeWidth	   = 3.5,
+	
+	font			  = native.systemFont,
+	fontSize		  = 32,
+	btnCornerRadius   = 20,
+	cardCornerRadius  = 48
+}
+
+
+local function createCustomButton( parentGroup, x, y, width, height, labelText, onTouchHandler )
+	local btnGroup = display.newGroup()
+	if parentGroup then parentGroup:insert( btnGroup ) end
+
+	
+	local rect = display.newRoundedRect( btnGroup, 0, 0, width, height, THEME.btnCornerRadius )
+	rect:setFillColor( unpack(THEME.purpleDark) )
+	rect.strokeWidth = THEME.strokeWidth
+	rect:setStrokeColor( unpack(THEME.strokeColor) )
+
+	
+	local text = display.newText({
+		parent   = btnGroup,
+		text	 = labelText or "",
+		x		= 0,
+		y		= 0,
+		font	 = THEME.font,
+		fontSize = THEME.fontSize
+	})
+	text:setFillColor( unpack(THEME.textColor) )
+
+	
+	btnGroup.rect = rect
+	btnGroup.text = text
+
+	
+	btnGroup:addEventListener( "touch", function( event )
+		if event.phase == "began" then
+			display.getCurrentStage():setFocus( event.target )
+			rect:setFillColor( unpack(THEME.primaryHover) )
+
+		elseif event.phase == "ended" or event.phase == "cancelled" then
+			rect:setFillColor( unpack(THEME.purpleDark) )
+			display.getCurrentStage():setFocus( nil )
+			if onTouchHandler then
+				onTouchHandler( event )
+			end
+
+		end
+		return true
+	end)
+
+	btnGroup.x = x
+	btnGroup.y = y
+
+	return btnGroup
+end
+
+
+local background = display.newRect( _CX, _CY, _CW, _CH )
+background:setFillColor( unpack(THEME.bgColor) )
+background:toBack()
+
+chatGroup = display.newGroup()
+
+chatGroup.field = native.newTextField( _CW*0.5, getY(0.925), _CW*0.55, _CH*0.065 )
+
+
+local function openSettings(event)
+	mSettGroupVisible()
+	chatGroup.isVisible = false
+	chatGroupList.isVisible = false
+	chatGroup.field.isVisible = false
+	if scrollView then scrollView.isVisible = false end
+	return true
+end
+
+local function newChat(event)
+	if #chats[#chats] > 0 then
+		addLogs( "New Chat, Number: ".. #chats + 1 )
+
+		saveChatY = nil
+		chatI = #chats + 1
+		chats[#chats + 1] = {}
+		context = {}
+		textI = 1
+		editMess = nil
+		updChat()
+	end
+
+	return true
+end
+
+local function saveMemory(event)
+	sendMemory(chatI)
+
+	return true
+end
+
+
+
+chatGroup.loadImage = createCustomButton( chatGroup, _CW*0.83, getY(0.925), _CW*0.07, _CH*0.065, language.chat_FileBtn )
+chatGroup.send = createCustomButton( chatGroup, _CW*0.93, getY(0.925), _CW*0.1, _CH*0.065, language.chat_SendBtn )
+chatGroup.back = createCustomButton( chatGroup, _CW*0.03, getY(0.05), _CW*0.04, _CH*0.045, "<" )
+chatGroup.newChat = createCustomButton( chatGroup, _CW*0.095, getY(0.05), _CW*0.08, _CH*0.045, language.chat_NewChatBtn, newChat )
+chatGroup.settings = createCustomButton( chatGroup, _CW*0.16, getY(0.05), _CW*0.04, _CH*0.045, "⚙", openSettings )
+chatGroup.memory = createCustomButton( chatGroup, _CW*0.2, getY(0.05), _CW*0.04, _CH*0.045, "M", saveMemory )
+
+
+chatGroup.chat = {}
+chatGroup.list = {}
+
+chatGroup.isVisible = false
+chatGroup.field.isVisible = false
+
+
+local function selectChat(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+
+		addLogs( "Open Chat: ".. tostring(event.target.i) )
+
+		saveChatY = nil
+		chatI = event.target.i
+		context = chats[chatI]
+		textI = #context + 1
+		editMess = nil
+		updChat()
+
+		display.getCurrentStage():setFocus( nil )
+	end
+
+	return true
+end
+
+local function removeChat(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+		if chatsData[event.target.i] then
+
+			addLogs( "DELETE CHAT:" )
+
+			table.remove( chats, event.target.i )
+
+			local folder = chatsData[event.target.i].folder
+
+			addLogs( "Folder: ".. tostring(folder)  )
+
+			table.remove( chatsData, event.target.i )
+			local path = system.pathForFile( "chats/"..folder, system.DocumentsDirectory )
+
+			deleteFolder(path)
+
+			chatI = chatI-1
+
+			saveChatsData()
+			updChatList()
+			
+		end
+
+		display.getCurrentStage():setFocus( nil )
+	end
+	return true
+end
+
+local function closeTextBox(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+		display.remove(copyTextBox.close)
+		copyTextBox:removeSelf()
+		copyTextBox = nil
+
+		display.getCurrentStage():setFocus( nil )
+	end
+
+	return true
+end
+
+local function copyText(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+
+		addLogs( "COPY TEXT:" )
+
+		local text
+
+		if type(context[event.target.i].content) == "string" then
+			text = context[event.target.i].content
+		else
+			for i=1, #context[event.target.i].content do
+				addLogs( "Content i: " .. i )
+				if context[event.target.i].content[i].type == "text" then
+					text = context[event.target.i].content[i].text
+				end
+			end
+		end
+
+		addLogs( "Text: " .. tostring(text)  )
+
+		copyTextBox = native.newTextBox( _CW*0.575, _CY, _CW*0.6, _CH*0.6 )
+		copyTextBox.text = text
+		copyTextBox.size = THEME.fontSize
+		copyTextBox.isEditable = true
+
+		copyTextBox.close = createCustomButton( nil, _CW*0.865, getY(0.185), _CW*0.04, _CW*0.04, "✕", closeTextBox )
+
+		display.getCurrentStage():setFocus( nil )
+	end
+
+	return true
+end
+
+local function editText(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+
+		addLogs( "EDIT MESSAGE:" )
+
+		textI = event.target.i
+		
+		addLogs( "Message number: " .. tostring(textI) )
+
+		local data = context[textI].content
+
+		if type(data) == "string" then
+			chatGroup.field.text = data
+			addLogs( "Message text: " .. data )
+		else
+			for k=1, #data do
+				if data[k].type == "text" then
+					addLogs( "Content i: " ..k )
+					addLogs( "Message text: " .. tostring(data[k].text) )
+					chatGroup.field.text = clearText( data[k].text )
+				end
+			end
+		end
+
+
+		if context[event.target.i].role == "assistant" then
+			editMess = 2
+			addLogs( "Edit AI: ")
+		else
+			addLogs( "Edit User:" )
+			editMess = 1
+		end
+		display.getCurrentStage():setFocus( nil )
+	end
+
+	return true
+end
+
+function updChatList()
+	display.remove( chatGroupList )
+	chatGroupList = display.newGroup()
+	chatGroup.list = {}
+	
+	addLogs( "UPDATE CHATS LIST:" )
+
+	for i = 1, #chats do
+		addLogs( "Chat Number: ".. i )
+
+		local id = #chats - i + 1
+		local str
+		if chats[id][1] then
+			if type(chats[id][1].content) == "string" then
+				str = clearText(chats[id][1].content)
+				str = string.sub(str, 1, 20)
+
+			elseif type(chats[id][1].content) == "table" then
+				for k=1, #chats[id][1].content do
+					
+					if chats[id][1].content[k].type == "text" then
+						str = clearText(chats[id][1].content[k].text)
+						str = string.sub(str, 1, 20)
+					end
+				end
+			end
+		end
+		if str == nil then str = " " end
+
+		addLogs( "Chate Name: ".. tostring(str) )
+		
+		chatGroup.list[id] = display.newText( chatGroupList, str, _CW*0.075, getY(0.05*i)+_CH*0.08, THEME.font, THEME.fontSize )
+		chatGroup.list[id]:setFillColor( unpack(THEME.textColor) )
+		chatGroup.list[id].i = id
+		chatGroup.list[id]:addEventListener( "touch", selectChat )
+
+		
+		chatGroup.list[id].delete = createCustomButton( chatGroupList, _CW*0.16, getY(0.05*i)+_CH*0.08, _CW*0.025, _CW*0.025, "✕", removeChat )
+		chatGroup.list[id].delete.i = id
+	end
+end
+
+function updChat()
+
+	addLogs( "UPDATE CHAT:" )
+
+	local chatY = -_CH*0.1
+	display.remove(chatMess)
+	chatMess = nil
+
+	chatMess = display.newGroup()
+	
+	for i = 1, #context do
+		
+		addLogs( "Message number: ".. i )
+
+		local data = context[i]
+
+		addLogs( "Role: ".. tostring(data.role) )
+		
+		local text = ""
+		if type(data.content) == "string" then
+
+			addLogs( "Message text: ".. data.content )
+
+			text = clearText(data.content)
+
+		elseif type(data.content) == "table" then
+			for k=1, #data.content do
+				addLogs( "Content i: ".. k )
+
+				if data.content[k].type == "text" then
+					addLogs( "Message text: ".. tostring(data.content[k].text) )
+					text = clearText(data.content[k].text)
+				end
+			end
+		end
+
+
+		chatGroup.chat[i] = display.newText( chatMess, text, _CX, _CY, _CW*0.5, 0, THEME.font, THEME.fontSize )
+		chatGroup.chat[i]:setFillColor( unpack(THEME.textColor) )
+		
+		
+		chatGroup.chat[i].fon = display.newRoundedRect( chatMess, _CX, _CY, chatGroup.chat[i].width + _CW*0.04, chatGroup.chat[i].height + _CW*0.03, THEME.cardCornerRadius )
+		chatGroup.chat[i].fon.strokeWidth = THEME.strokeWidth
+		chatGroup.chat[i].fon:setStrokeColor( unpack(THEME.strokeColor) )
+		
+		chatGroup.chat[i]:toFront()
+
+		
+		chatGroup.chat[i].copyText = createCustomButton( chatMess, _CX, _CY, _CW*0.03, _CW*0.03, "📋", copyText )
+		chatGroup.chat[i].copyText.i = i
+
+		chatGroup.chat[i].editText = createCustomButton( chatMess, _CX, _CY, _CW*0.03, _CW*0.03, "✏️", editText )
+		chatGroup.chat[i].editText.i = i
+
+
+		if data.role == "user" then
+			chatGroup.chat[i].x = _CW*0.85
+			chatGroup.chat[i].fon.x = _CW*0.85
+			chatGroup.chat[i].copyText.x = _CW*0.65
+			chatGroup.chat[i].editText.x = _CW*0.69
+
+			chatGroup.chat[i].fon:setFillColor( unpack(THEME.userMsgBg) )
+
+		elseif data.role == "assistant" then
+			chatGroup.chat[i].x = _CW*0.65
+			chatGroup.chat[i].fon.x = _CW*0.65
+			chatGroup.chat[i].copyText.x = _CW*0.44
+			chatGroup.chat[i].editText.x = _CW*0.48
+
+			chatGroup.chat[i].fon:setFillColor( unpack(THEME.assistantMsgBg) )
+		end
+
+		chatGroup.chat[i].y = chatY + chatGroup.chat[i].height / 2 + _CW*0.08
+		chatGroup.chat[i].fon.y = chatY + chatGroup.chat[i].height / 2 + _CW*0.08
+		chatGroup.chat[i].copyText.y = chatY + chatGroup.chat[i].height + _CW*0.12
+		chatGroup.chat[i].editText.y = chatY + chatGroup.chat[i].height + _CW*0.12
+
+		chatY = chatY + chatGroup.chat[i].height + _CW*0.08
+	end
+	
+	chatMess.support = display.newRect( chatMess, _CX, _CY, _CW, chatMess.height + _CH*0.05 )
+	chatMess.support:setFillColor(0, 0, 0, 0.001)
+
+	chatMess.x = chatMess.x - _CW*0.15
+
+	if saveChatY then
+		chatMess.y = saveChatY
+	end
+end
+
+
+
+function loadAsBase64(filePath)
+
+	addLogs( "LOAD AS BASE64" )
+
+	local file = io.open(filePath, "rb")
+
+	if not file then
+		addLogs( "Failed to open file: ".. tostring(filePath) )
+		return nil
+	end
+	
+	local content = file:read("*a")
+	file:close()
+	
+	
+	local b64String = mime.b64(content)
+	if b64String then
+		b64String = b64String:gsub("[%s\r\n]+", "")
+	end
+
+	addLogs( "Base64: ".. tostring(b64String) )
+	
+	return b64String
+end
+
+
+
+function sendT(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+
+		send("tap")
+
+		display.getCurrentStage():setFocus( nil )
+	end
+	return true
+end
+chatGroup.send:addEventListener( "touch", sendT )
+
+
+function loadFile(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+
+		addLogs( "OPEN FILE WINDOWS:" )
+
+		local path = selectFileWindows("All (*.*)|*.*|Images (*.png)|*.png|Audio (*.mp3;*.wav)|*.mp3;*.wav") or ""
+		local formatFile = string.match(path, "[^.]+$")
+
+		addLogs( "Format: " .. tostring(formatFile) )
+
+		if formatFile == "mp3" or formatFile == "wav" or formatFile == "mp4" then
+			local text, aPath = speechToText( path, ".audio" )
+			if aPath then fileSend[#fileSend+1] = aPath end
+
+		elseif formatFile == "png" or formatFile == "jpg" or formatFile == "jpeg" then
+			fileSend[#fileSend+1] = path
+		else
+			fileSend[#fileSend+1] = path
+		end
+
+		display.getCurrentStage():setFocus( nil )
+	end
+	return true
+end
+
+chatGroup.loadImage:addEventListener( "touch", loadFile )
+
+
+
+
+function copyFile(filePath, format)
+	if filePath then
+		addLogs( "COPY FILE:" )
+
+		local folder = chatsData[chatI].folder
+
+		addLogs( "Folder: ".. tostring(folder) )
+
+		local path = system.pathForFile("chats/".. folder, system.DocumentsDirectory)
+		addLogs( "Full path: ".. tostring(path) )
+
+		addLogs( "Mode path: ".. tostring(lfs.attributes( path, "mode" )) )
+		if lfs.attributes( path, "mode" ) ~= "directory" then
+			local succ = lfs.mkdir( path )
+			addLogs( "Make dir: ".. tostring(succ) )
+		end
+
+		path = system.pathForFile("chats/".. folder .. "/file", system.DocumentsDirectory)
+
+		if lfs.attributes( path, "mode" ) ~= "directory" then
+			local succ = lfs.mkdir( path )
+			addLogs( "Make file dir: ".. tostring(succ) )
+		end
+
+		local fileCount = 1
+
+		for file in lfs.dir(path) do
+			if file ~= "." and file ~= ".." then
+				local fullFilePath = path .. "/" .. file
+				local attr = lfs.attributes(fullFilePath, "mode")
+				if attr == "file" then
+					fileCount = fileCount + 1
+				end
+			end
+		end
+
+		addLogs( "File Count: ".. tostring(fileCount) )
+
+		local rFilePath = filePath
+		local wFilePath = path.."/"..fileCount.. format
+
+		addLogs( "New File Path: ".. tostring(wFilePath) )
+		
+		
+		local rfh = io.open(rFilePath, "rb")
+		if not rfh then
+			addLogs( "Failed to open the source file" )
+			return false
+		end
+		
+		
+		local wfh, errorString = io.open(wFilePath, "wb")
+		if not wfh then
+			addLogs( "File error during writing: " .. tostring(errorString) )
+			rfh:close()
+			return false
+		end
+		
+		
+		local data = rfh:read("*a")
+		if data then
+			wfh:write(data)
+		else
+			addLogs( "Data reading error" )
+		end
+
+		
+		rfh:close()
+		wfh:close()
+
+		return wFilePath
+	end
+end
+
+
+
+local function backMenu(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+
+		taskkill()
+
+		mainPanel.isVisible = true
+		chatGroup.isVisible = false
+		chatGroupList.isVisible = false
+		chatGroup.field.isVisible = false
+		
+		display.remove( chatMess )
+
+	end
+
+	return true
+end
+chatGroup.back:addEventListener( "touch", backMenu )

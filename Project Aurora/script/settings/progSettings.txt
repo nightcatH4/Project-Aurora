@@ -1,0 +1,308 @@
+
+local widget = require( "widget" )
+local json = require( "json" )
+
+progSettGroup = display.newGroup()
+progSettGroup.objs = {}
+
+
+local theme = {
+	bg        = { 0.08, 0.04, 0.12, 1 },
+	card      = { 0.14, 0.11, 0.22, 1.0 },
+	border    = { 0.36, 0.24, 0.56, 0.8 },
+	accent    = { 0.55, 0.32, 0.90, 1.0 },
+	text      = { 0.95, 0.93, 1.0,  1.0 },
+	label     = { 0.72, 0.65, 0.85, 1.0 },
+	section   = { 0.65, 0.45, 0.98, 1.0 }
+}
+
+
+local function saveProgSett(sett, value)
+	addLogs( "SAVE PROGRAM SETTINGS" )
+
+	progSettings[sett] = value
+
+	if value == "" or value == nil then
+		progSettings[sett] = nil
+	end
+
+	addLogs( "Setting: ".. tostring(sett) .. ", Text: ".. tostring(progSettings[sett]) )
+
+	local file = io.open( system.pathForFile( "progSettings.json", system.DocumentsDirectory ), "w" )
+	if file then
+		file:write( json.prettify(progSettings) )
+		io.close( file )
+	end
+end
+
+
+local function onProgInput(event)
+	if ( event.phase == "editing" ) then
+		saveProgSett(event.target.sett, event.target.text)
+	end
+end
+
+
+local function closeProgSett(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+		event.target.alpha = 0.7
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+		event.target.alpha = 1.0
+		display.getCurrentStage():setFocus( nil )
+		progSettGroupVisible()
+		if mainPanel then
+			mainPanel.isVisible = true
+		end
+	end
+	return true
+end
+
+
+local bgOverlay = display.newRect( progSettGroup, _CX, _CY, _CW*2, _CH*2 )
+bgOverlay:setFillColor( unpack(theme.bg) )
+bgOverlay:addEventListener( "touch", function() return true end )
+
+
+local headerY = getY(0.08)
+
+local titleText = display.newText({
+	parent = progSettGroup,
+	text = "Настройки программы",
+	x = _CX,
+	y = headerY,
+	font = native.systemFontBold,
+	fontSize = 44
+})
+titleText:setFillColor( unpack(theme.text) )
+
+local closeSize = _CW * 0.05
+local closeBtn = display.newRoundedRect( progSettGroup, _CW * 0.9, headerY, closeSize, closeSize, 30 )
+closeBtn:setFillColor( unpack(theme.card) )
+closeBtn.strokeWidth = 3
+closeBtn:setStrokeColor( unpack(theme.accent) )
+closeBtn:addEventListener( "touch", closeProgSett )
+progSettGroup.closeSett = closeBtn
+
+local closeIcon = display.newText({
+	parent = progSettGroup,
+	text = "✕",
+	x = closeBtn.x,
+	y = closeBtn.y,
+	font = native.systemFontBold,
+	fontSize = 44
+})
+closeIcon:setFillColor( unpack(theme.text) )
+
+
+local settScroll = widget.newScrollView({
+	x = _CX,
+	y = getY(0.54),
+	width = _CW,
+	height = _CH * 0.84,
+	horizontalScrollDisabled = true,
+	hideBackground = true,
+	bottomPadding = 80
+})
+progSettGroup:insert( settScroll )
+progSettGroup.settScroll = settScroll
+
+
+
+local gridParams = {
+	{ section = "Audio.cpp (Озвучка)" },
+	{ name = "audiocpp_onoff", title = language.progSett_AudioActive, sett = "audiocpp_onoff", def = "0", isToggle = true },
+	{ name = "audiocpp_model", title = language.progSett_AudioModelPath, sett = "audiocpp_model", def = "", wide = true },
+	{ name = "audiocpp_family", title = language.progSett_AudioFamily, sett = "audiocpp_family", def = "" },
+	{ name = "audiocpp_backend", title = language.progSett_AudioBackend, sett = "audiocpp_backend", def = "" },
+	{ name = "audiocpp_instruct", title = language.progSett_AudioInstruct, sett = "audiocpp_instruct", def = "", wide = true },
+	{ name = "audiocpp_port", title = language.progSett_AudioPort, sett = "audiocpp_port", def = "8083", wide = true },
+
+	{ section = "System Logic" },
+	{ name = "main_promt", title = language.progSett_Prompt, sett = "main_promt", def = "language - russian. Пиши только то, что говоришь, без описания дейсвий и без *. !-!no message!-!  это служебное сообщение от программы, значит - пользователь ничего не писал, или даже возможно его нет рядом, эта функция нужна чтобы ИИ мог сам начать разговор. Если не хочешь говорить, можешь просто промолчать, написав только !nil!", wide = true, height = 260 },
+	{ name = "language", title = "Language (eng, rus)", sett = "language", def = "eng" },
+
+	{ section = "Microphone" },
+	{ name = "microphone_active", title = language.progSett_MicActive, sett = "microphone_active", def = "0", isToggle = true },
+	{ name = "microphone_name", title = language.progSett_MicName, sett = "microphone_name", def = "", wide = true },
+	{ name = "audiocpp_recognition_model", title = language.progSett_SttModelPath, sett = "audiocpp_recognition_model", def = "", wide = true },
+	{ name = "audiocpp_recognition_family", title = language.progSett_SttFamily, sett = "audiocpp_recognition_family", def = "" },
+	{ name = "delay_recording", title = language.progSett_RecEndDelay, sett = "delay_recording", def = "200" },
+	{ name = "micro_hotkey", title = language.progSett_MicHotkey, sett = "micro_hotkey", def = "Ctrl+X" },
+	{ name = "audiocpp_recognition_port", title = language.progSett_SttPort, sett = "audiocpp_recognition_port", def = "8084" },
+
+	{ section = "Integrations and timers" },
+	{ name = "vts_active", title = language.progSett_VtsActive, sett = "vts_active", def = "0", isToggle = true },
+	{ name = "inactive_timer", title = language.progSett_InactiveTimer, sett = "inactive_timer", def = "150000", wide = true },
+
+	{ section = "Permanent Memory" },
+	{ name = "permanent_memory", title = language.progSett_PermMemory, sett = "permanent_memory", def = "", isToggle = true },
+	{ name = "memory_model", title = language.progSett_MemoryModelNum, sett = "memory_model", def = "", wide = true },
+	{ name = "memory_promt", title = "Promt", sett = "memory_promt", def = "", wide = true, height = 260 },
+
+	{ section = "Logs" },
+	{ name = "logs_onoff", title = language.progSett_Logs, sett = "logs_onoff", def = "0", isToggle = true },
+	{ name = "save_file_onoff", title = language.progSett_AutoSaveLogs, sett = "save_file_onoff", def = "1", isToggle = true },
+	{ name = "permanently_save_logs", title = language.progSett_PermSaveLogs, sett = "permanently_save_logs", def = "0", isToggle = true },
+	{ name = "overwriting_file", title = language.progSett_OverwriteLogs, sett = "overwriting_file", def = "0", isToggle = true },
+	{ name = "save_crash", title = language.progSett_SaveOnCrash, sett = "save_crash", def = "1", isToggle = true },
+	{ name = "save_timer", title = language.progSett_SaveTimer, sett = "save_timer", def = "60000", wide = true },
+}
+
+
+local fullW  = _CW * 0.88
+local colW   = _CW * 0.42
+local leftX  = _CW * 0.27
+local rightX = _CW * 0.73
+
+local cursorY = 30
+local colIndex = 0
+
+
+local function flushRow()
+	if colIndex == 1 then
+		cursorY = cursorY + 185
+		colIndex = 0
+	end
+end
+
+for _, item in ipairs(gridParams) do
+	if item.section then
+		flushRow()
+		cursorY = cursorY + 45
+
+		local secTitle = display.newText({
+			text = item.section,
+			x = _CX - fullW * 0.5 + 8,
+			y = cursorY,
+			font = native.systemFontBold,
+			fontSize = 32
+		})
+		secTitle.anchorX = 0
+		secTitle:setFillColor( unpack(theme.section) )
+		settScroll:insert( secTitle )
+
+		cursorY = cursorY + 65
+
+	elseif item.isToggle then
+		flushRow()
+		local cardH = 95
+		local y = cursorY + cardH * 0.6
+
+		local card = display.newRoundedRect( _CX, y, fullW, cardH, 24 )
+		card:setFillColor( unpack(theme.card) )
+		card.strokeWidth = 3
+		card:setStrokeColor( unpack(theme.border) )
+		settScroll:insert( card )
+
+		local title = display.newText({
+			text = item.title,
+			x = _CX - fullW * 0.5 + 28,
+			y = y,
+			width = fullW - 180,
+			font = native.systemFontBold,
+			fontSize = 30
+		})
+		title.anchorX = 0
+		title:setFillColor( unpack(theme.text) )
+		settScroll:insert( title )
+
+		
+		local currentVal = tostring(progSettings[item.sett] or item.def)
+		progSettings[item.sett] = currentVal
+		local isOn = (currentVal == "1")
+
+		local pillW, pillH = 110, 54
+		local pillX = _CX + fullW * 0.5 - pillW * 0.5 - 24
+		local pill = display.newRoundedRect( pillX, y, pillW, pillH, pillH * 0.5 )
+		pill:setFillColor( unpack( isOn and theme.accent or { 0.22, 0.18, 0.32 } ) )
+		settScroll:insert( pill )
+
+		local knob = display.newCircle( pillX + (isOn and 26 or -26), y, 20 )
+		knob:setFillColor( 1, 1, 1 )
+		settScroll:insert( knob )
+
+		card:addEventListener( "touch", function(event)
+			if event.phase == "ended" then
+				isOn = not isOn
+				progSettings[item.sett] = isOn and "1" or "0"
+				saveProgSett(item.sett, progSettings[item.sett])
+
+				pill:setFillColor( unpack( isOn and theme.accent or { 0.22, 0.18, 0.32 } ) )
+				transition.to( knob, { time = 150, x = pillX + (isOn and 26 or -26) } )
+			end
+			return true
+		end )
+
+		cursorY = cursorY + cardH + 65
+
+	else
+		local isWide = item.wide or (item.height ~= nil)
+		if isWide then flushRow() end
+
+		local cardW = isWide and fullW or colW
+		local cardH = item.height or 95
+		local posX  = isWide and _CX or ((colIndex == 0) and leftX or rightX)
+		local posY  = cursorY + cardH * 0.5
+
+		
+		local label = display.newText({
+			text = item.title,
+			x = posX - cardW * 0.5 + 12,
+			y = posY - cardH * 0.5 - 24,
+			font = native.systemFontBold,
+			fontSize = 26
+		})
+		label.anchorX = 0
+		label:setFillColor( unpack(theme.label) )
+		settScroll:insert( label )
+
+		
+		local card = display.newRoundedRect( posX, posY, cardW, cardH, 24 )
+		card:setFillColor( unpack(theme.card) )
+		card.strokeWidth = 3
+		card:setStrokeColor( unpack(theme.border) )
+		settScroll:insert( card )
+
+		
+		local field = native.newTextBox( posX, posY, cardW - 28, cardH - 16 )
+		field.isEditable = true
+		field.size = 34
+		field.sett = item.sett
+		field.text = tostring(progSettings[item.sett] or item.def)
+		field:addEventListener( "userInput", onProgInput )
+		settScroll:insert( field )
+
+		progSettGroup[item.name] = field
+		table.insert( progSettGroup.objs, item.name )
+
+		if isWide then
+			cursorY = cursorY + cardH + 70
+		else
+			if colIndex == 0 then
+				colIndex = 1
+			else
+				colIndex = 0
+				cursorY = cursorY + cardH + 70
+			end
+		end
+	end
+end
+
+
+function progSettGroupVisible()
+	local targetState = not progSettGroup.isVisible
+	progSettGroup.isVisible = targetState
+
+	for i = 1, #progSettGroup.objs do
+		local obj = progSettGroup[progSettGroup.objs[i]]
+		if obj then
+			obj.isVisible = targetState
+		end
+	end
+end
+
+
+progSettGroup.isVisible = true
+progSettGroupVisible()
+

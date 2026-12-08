@@ -1,0 +1,237 @@
+function startMemoryModel()
+
+	addLogs( "START MEMORY MODEL" )
+
+	addLogs( "Mod ID: ".. tostring(progSettings.memory_model) )
+	
+	setts = mods[tonumber(progSettings.memory_model)].server
+
+	startServer(setts)
+end
+
+function sendMemory(id)
+
+	addLogs("SEND MEMORY")
+
+	local promt = progSettings.memory_promt
+
+	local setts, ServSetts
+	if progSettings.permanent_memory == "1" then
+		setts = mods[tonumber(progSettings.memory_model)].message
+		ServSetts = mods[tonumber(progSettings.memory_model)].server
+		promt = setts.promt
+	elseif selectMod then
+		setts = mods[selectMod].message
+		ServSetts = mods[selectMod].server
+	else
+		setts = messageSettings
+		ServSetts = serverSettings
+	end
+
+	local message = {}
+
+	table.insert( message, { role = "system", content = promt } )
+
+	for i = 1, #chats[id] do
+		table.insert(message, chats[id][i])
+	end
+
+	table.insert(message, { role = "user", content = language.memory_SaveTask })
+
+	local data = {
+		model = "mistral-3",
+		messages = message,
+		temperature = tonumber(setts.temperature) or 0.8,
+		n_predict = tonumber(setts.n_predict) or -1,
+		top_k = tonumber(setts.top_k) or 40,
+		top_p = tonumber(setts.top_p) or 0.95,
+		min_p = tonumber(setts.min_p) or 0.05,
+		typical_p = tonumber(setts.typical_p) or 1.0,
+		seed = tonumber(setts.seed) or -1,
+		repeat_penalty = tonumber(setts.repeat_penalty) or 1.0,
+		repeat_last_n = tonumber(setts.repeat_last_n) or 64,
+
+		stream = false
+	}
+
+	if setts.penalize_nl == "0" then data.penalize_nl = false end
+
+	addLogs("Data: ".. json.prettify(data))
+	
+	local port = ServSetts.port or 8080
+
+	addLogs("Port: ".. port)
+
+	askLocalAI(data, port, function(answer, err)
+		if answer then
+			addLogs("Memory Answer: ".. tostring(answer))
+
+			if string.match(answer, "<memory>(.-)</memory>") then
+
+				addLogs( "Add Memory: ".. answer:match("<memory>(.-)</memory>") )
+
+				local memtext
+				local file = io.open( system.pathForFile( "memory.txt", system.DocumentsDirectory ), "r" )
+				if file then
+					memtext = file:read( "*a" )
+					io.close(file)
+
+					memtext = memtext .."\n\n".. answer:match("<memory>(.-)</memory>")
+				else
+					memtext = answer:match("<memory>(.-)</memory>")
+				end
+
+				file = io.open( system.pathForFile( "memory.txt", system.DocumentsDirectory ), "w" )
+				if file then
+					file:write( memtext )
+					io.close(file)
+				end
+			end
+
+			cleanMemory()
+
+		else
+			addLogs("Error AI: " .. tostring(err))
+		end
+	end)
+end
+
+function loadMemory(txt)
+
+	addLogs("LOAD MEMORY")
+
+	local promt = progSettings.memory_promt
+
+	local setts, ServSetts
+	if progSettings.permanent_memory == "1" then
+		setts = mods[tonumber(progSettings.memory_model)].message
+		ServSetts = mods[tonumber(progSettings.memory_model)].server
+		promt = setts.promt
+	elseif selectMod then
+		setts = mods[selectMod].message
+		ServSetts = mods[selectMod].server
+	else
+		setts = messageSettings
+		ServSetts = serverSettings
+	end
+
+	local memtext = ""
+	local file = io.open( system.pathForFile( "memory.txt", system.DocumentsDirectory ), "r" )
+	if file then
+		memtext = file:read( "*a" )
+		io.close(file)
+	end
+
+	local message = {}
+
+	table.insert( message, { role = "system", content = promt } )
+
+	table.insert( message, { role = "user", content = memtext .. language.memory_QueryPrefix .. txt } )
+
+	local data = {
+		model = "mistral-3",
+		messages = message,
+		temperature = tonumber(setts.temperature) or 0.8,
+		n_predict = tonumber(setts.n_predict) or -1,
+		top_k = tonumber(setts.top_k) or 40,
+		top_p = tonumber(setts.top_p) or 0.95,
+		min_p = tonumber(setts.min_p) or 0.05,
+		typical_p = tonumber(setts.typical_p) or 1.0,
+		seed = tonumber(setts.seed) or -1,
+		repeat_penalty = tonumber(setts.repeat_penalty) or 1.0,
+		repeat_last_n = tonumber(setts.repeat_last_n) or 64,
+
+		stream = false
+	}
+	if setts.penalize_nl == "0" then data.penalize_nl = false end
+
+	addLogs("Data: ".. json.prettify(data))
+
+	local port = ServSetts.port or 8080
+	addLogs("Port: ".. port)
+
+	askLocalAI(data, port, function(answer, err)
+		if answer then
+			addLogs("Memory Answer: " .. tostring(answer))
+			if string.match(answer, "<memory>(.-)</memory>") then
+				addLogs("Send: ".. string.match(answer, "<memory>(.-)</memory>"))
+				send("mmr", string.match(answer, "<memory>(.-)</memory>"))
+			elseif string.match(answer, "!nil!") then
+				addLogs("Send: Information not found in memory")
+				send("mmr", language.memory_NotFound)
+			end
+		end
+	end)
+end
+
+
+function cleanMemory()
+
+	addLogs( "CLEAN MEMORY" )
+
+	local promt = progSettings.memory_promt
+
+	local setts, ServSetts
+	if progSettings.permanent_memory == "1" then
+		setts = mods[tonumber(progSettings.memory_model)].message
+		ServSetts = mods[tonumber(progSettings.memory_model)].server
+		promt = setts.promt
+	elseif selectMod then
+		setts = mods[selectMod].message
+		ServSetts = mods[selectMod].server
+	else
+		setts = messageSettings
+		ServSetts = serverSettings
+	end
+
+	local message = {}
+
+	table.insert( message, { role = "system", content = promt } )
+
+	local memtext
+	local file = io.open( system.pathForFile( "memory.txt", system.DocumentsDirectory ), "r" )
+	if file then
+		memtext = file:read( "*a" )
+		io.close(file)
+	end
+
+	table.insert(message, { role = "user", content = memtext.. language.memory_CleanupPrompt })
+
+	local data = {
+		model = "mistral-3",
+		messages = message,
+		temperature = tonumber(setts.temperature) or 0.8,
+		n_predict = tonumber(setts.n_predict) or -1,
+		top_k = tonumber(setts.top_k) or 40,
+		top_p = tonumber(setts.top_p) or 0.95,
+		min_p = tonumber(setts.min_p) or 0.05,
+		typical_p = tonumber(setts.typical_p) or 1.0,
+		seed = tonumber(setts.seed) or -1,
+		repeat_penalty = tonumber(setts.repeat_penalty) or 1.0,
+		repeat_last_n = tonumber(setts.repeat_last_n) or 64,
+
+		stream = false
+	}
+
+	if setts.penalize_nl == "0" then data.penalize_nl = false end
+
+	addLogs("Data: ".. json.prettify(data))
+
+	local port = ServSetts.port or 8080
+	addLogs("Port: ".. tostring(port))
+
+	askLocalAI(data, port, function(answer, err)
+		if answer then
+			addLogs("Memory Answer: ".. tostring(answer) )
+
+			if string.match(answer, "<memory>(.-)</memory>") then
+				file = io.open( system.pathForFile( "memory.txt", system.DocumentsDirectory ), "w" )
+				if file then
+					file:write( string.match(answer, "<memory>(.-)</memory>") )
+					io.close(file)
+				end
+			end
+		end
+	end)
+end
+

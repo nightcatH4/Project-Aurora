@@ -1,0 +1,110 @@
+
+function startAudiocpp()
+
+	addLogs( "START AUDIOCPP_SERVER" )
+
+	local configPath = system.pathForFile("audiocpp_server.json", system.TemporaryDirectory)
+
+	local configData = {
+		port = progSettings.audiocpp_port or 8083,
+		backend = progSettings.audiocpp_backend or "best",
+		lazy_load = false,
+		max_loaded_models = 1,
+		models = {
+			{
+				id = "omnivoice-tts",
+				family = progSettings.audiocpp_family,
+				path = progSettings.audiocpp_model,
+				task = "tts",
+				mode = "offline"
+			}
+		}
+	}
+
+	addLogs( "Config: ".. json.prettify( configData ) )
+
+	local file, err = io.open(configPath, "w")
+	if not file then
+		addLogs( "Error creating config: ".. tostring(err) )
+	end
+	file:write(json.encode(configData))
+	file:close()
+
+	local cmd = string.format('start /B "" audiocpp_server --config "%s"', configPath)
+
+	local result = tostring(os.execute(cmd))
+
+	addLogs( "Command: ".. cmd )
+	addLogs( result )
+
+	if result == "0" or result == true then
+		return true
+	else
+		native.showAlert( language.alert_AudioServerErrTitle, language.alert_AudioServerErrDesc, { "OK" } )
+	end
+
+end
+
+
+function generateAudio(text, output, listener)
+	
+	addLogs( "GENERATE AUDIO" )
+
+	local payload = {
+		model = "omnivoice-tts",
+		input = clearText(text),
+		instruct = progSettings.audiocpp_instruct,
+		language = "Russian",
+		position_temperature = 1.5,
+		class_temperature = 0.0,
+		guidance_scale = 2.5,
+		num_inference_steps = 32,
+		seed = 42
+	}
+
+	addLogs( "Payload: ".. json.prettify(payload) )
+
+	local port = progSettings.audiocpp_port or 8083
+	local url = "http://localhost:" .. port .. "/v1/audio/speech"
+
+	addLogs( "URL: ".. url )
+
+	network.request(url, "POST", function(event)
+		if event.isError then
+			listener(false, language.error_SttNetwork)
+		elseif event.status == 200 then
+			local file = io.open( system.pathForFile( output, system.DocumentsDirectory ), "wb" )
+			if file then
+				file:write( event.response )
+			end
+			io.close( file )
+			listener(true, output, system.DocumentsDirectory)
+		else
+			listener(false, language.error_TtsNetwork .. tostring(event.status) .. " :  " .. tostring(event.response))
+		end
+	end, {
+		headers = {
+			["Content-Type"] = "application/json"
+		},
+		body = json.encode(payload)
+	})
+end
+
+
+function playTTSAudio(filePath)
+	
+	addLogs( "PLAY AUDIO" )
+	addLogs( "Path: ".. tostring(filePath) )
+
+	local speechSound = audio.loadStream(filePath, system.DocumentsDirectory)
+	
+	if speechSound then
+		audio.play(speechSound, {
+			onComplete = function(event)
+				audio.dispose(speechSound)
+				speechSound = nil
+				addLogs("Voiceover complete")
+			end
+		})
+	end
+end

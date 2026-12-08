@@ -1,0 +1,290 @@
+local outputPath = "record.wav"
+
+microphoneName = progSettings.microphone_name
+
+addLogs( "Microphone Name: ".. tostring(microphoneName) )
+
+function startMicroAudiocpp()
+	addLogs( "START MICROPHONE AUDIOCPP" )
+	local configPath = system.pathForFile("audiocpp_server_micro.json", system.TemporaryDirectory)
+
+	local configData = {
+		backend = progSettings.audiocpp_backend or "best",
+		lazy_load = false,
+		max_loaded_models = 1,
+		models = {
+			{
+				id = "crisperwhisper-2",
+				family = progSettings.audiocpp_recognition_family,
+				path = progSettings.audiocpp_recognition_model,
+				task = "asr",
+				mode = "offline"
+			}
+		}
+	}
+
+	
+	local file, err = io.open(configPath, "w")
+	if not file then
+		addLogs( "Error creating config: ".. tostring(err) )
+		return false, language.error_ConfigCreate .. tostring(err)
+	end
+	file:write(json.encode(configData))
+	file:close()
+
+	addLogs( "Config: ".. json.prettify(configData) )
+	
+	local port = progSettings.audiocpp_recognition_port or 8084
+	local cmd = string.format('start /B "" audiocpp_server --config "%s" --port %s', configPath, port)
+
+	addLogs( "Command: ".. cmd )
+
+	local result = tostring(os.execute(cmd))
+
+	addLogs( "Audiocpp Micro Start: " .. result )
+
+	if result == "0" or result == true then
+		return true
+	else
+		native.showAlert( language.alert_MicServerErrTitle, language.alert_MicServerErrDesc, { "OK" } )
+	end
+end
+
+
+isRecording = false
+
+function speechToText(audioPath, listener)
+
+	addLogs( "SPEECH TO TEXT" )
+
+	baseDir = system.DocumentsDirectory
+
+	local filePath = system.pathForFile(audioPath, baseDir)
+	if not filePath then
+		listener(false, language.error_FileNotFound .. tostring(audioPath))
+		return
+	end
+
+	addLogs( "File Path: ".. tostring(filePath) )
+
+	local file, err = io.open(filePath, "rb")
+	if not file then
+		listener(false, language.error_AudioOpen .. tostring(err))
+		return
+	end
+	local audioData = file:read("*a")
+	file:close()
+
+	if not audioData or #audioData == 0 then
+		listener(false, language.error_AudioEmpty)
+		return
+	end
+
+	local port = progSettings.audiocpp_asr_port or 8084
+	local url = "http://127.0.0.1:" .. port .. "/v1/audio/transcriptions"
+	local boundary = "----Solar2DAudioCppBoundary" .. tostring(os.time())
+
+	
+	local parts = {
+		"--" .. boundary,
+		'Content-Disposition: form-data; name="model"',
+		"",
+		"crisperwhisper-2",
+
+		"--" .. boundary,
+		'Content-Disposition: form-data; name="file"; filename="audio.wav"',
+		"Content-Type: audio/wav",
+		"",
+		audioData,
+
+		"--" .. boundary .. "--",
+		""
+	}
+	local bodyData = table.concat(parts, "\r\n")
+
+	addLogs( "Body Data: ".. bodyData )
+
+	
+	local tempBodyName = "asr_multipart_payload.tmp"
+	local tempBodyPath = system.pathForFile(tempBodyName, system.TemporaryDirectory)
+	local tmpFile, tmpErr = io.open(tempBodyPath, "wb")
+	if not tmpFile then
+		listener(false, language.error_TempFileCreate .. tostring(tmpErr))
+		return
+	end
+	tmpFile:write(bodyData)
+	tmpFile:close()
+
+	addLogs( "URL: ".. url )
+
+	network.request(url, "POST", function(event)
+		
+		os.remove(tempBodyPath)
+
+		if event.isError then
+			listener(false, language.error_SttNetwork)
+		elseif event.status == 200 then
+			local data = json.decode(event.response)
+			if data and data.text then
+				listener(true, data.text)
+			else
+				listener(true, event.response)
+			end
+		else
+			listener(false, language.error_SttNetwork .. tostring(event.status) .. " :  " .. tostring(event.response))
+		end
+	end, {
+		headers = {
+			["Content-Type"] = "multipart/form-data; boundary=" .. boundary
+		},
+		body = {
+			filename = tempBodyName,
+			baseDirectory = system.TemporaryDirectory
+		}
+	})
+end
+
+local bufferFileName = "stream_buffer.raw"
+local bufferPath = system.pathForFile(bufferFileName, system.DocumentsDirectory)
+local streamStartTime = 0
+local recordStartTime = 0
+local isRecording = false
+
+
+function initContinuousRecord()
+
+	addLogs( "INIT CONTINUOUS RECORD: " )
+	addLogs( "Command: taskkill /f /im ffmpeg.exe >nul 2>&1" )
+
+	os.execute("taskkill /f /im ffmpeg.exe >nul 2>&1")
+	
+	local microphoneName = progSettings.microphone_name
+	
+	streamStartTime = system.getTimer()
+	
+	local command = string.format(
+		'start /min ffmpeg -y -f dshow -i audio="%s" -ar 16000 -ac 1 -f s16le -flush_packets 1 "%s"',
+		microphoneName,
+		bufferPath
+	)
+
+	
+	addLogs( "Command: ".. command )
+
+	local result = tostring(os.execute(command))
+
+	addLogs( result )
+
+	if result == "0" or result == true then
+		return true
+	else
+		native.showAlert( language.alert_FfmpegErrTitle, language.alert_FfmpegErrDesc, { "OK" } )
+	end
+end
+
+local function startRecord()
+
+	if not isRecording then
+		recordStartTime = system.getTimer()
+		isRecording = true
+		
+		addLogs( "START RECORD" )
+	else
+		addLogs( "STOP RECORD" )
+
+		local recordEndTime = system.getTimer()
+		addLogs( "Record End Time: ".. tostring(recordEndTime) )
+
+		isRecording = false
+		
+		local durationSec = (recordEndTime - recordStartTime) / 1000
+		if durationSec < 0.2 then
+			addLogs("Error: entry too short")
+			return
+		end
+		
+		local startSec = math.max(0, ((recordStartTime - streamStartTime) / 1000) - 0.3)
+
+		addLogs( "Record Start Time: ".. tostring(startSec) )
+		
+		local time = progSettings.delay_recording or 200
+
+		timer.performWithDelay(time, function()
+			local finalWavPath = system.pathForFile(outputPath, system.DocumentsDirectory)
+			
+			addLogs( "WAV Path: ".. tostring(finalWavPath) )
+			
+			local cutCommand = string.format(
+				'start /b /wait "" ffmpeg -y -f s16le -ar 16000 -ac 1 -ss %.3f -t %.3f -i "%s" "%s" >nul 2>&1',
+				startSec,
+				durationSec,
+				bufferPath,
+				finalWavPath
+			)
+			addLogs( "Command: ".. cutCommand )
+			addLogs( tostring(os.execute(cutCommand)) )
+			
+			addLogs( string.format("%.2f sec cut (starting at %.2f sec). Sending for recognition...", durationSec, startSec)) 
+			
+			local function listener(success, result)
+				addLogs( "Success: " .. tostring(success))
+				if success then
+					addLogs( "Recognized text: " .. tostring(result))
+					
+					local nPath = system.pathForFile("temp_micro.microphone", system.DocumentsDirectory)
+					addLogs( "Path: " .. tostring(nPath) )
+					local nFile = io.open(nPath, "w")
+					if nFile then
+						nFile:write(result)
+						io.close(nFile)
+					end
+
+					fileSend[#fileSend+1] = nPath
+					send("tap")
+
+					os.remove(nPath)
+				else
+					native.showAlert( language.alert_UserAudioErrTitle, language.alert_UserAudioErrTitle .. "\n".. language.alert_GenericErrTitle .. result, { "OK" } )
+					addLogs( "Error: " .. tostring(result))
+				end
+			end
+			
+			speechToText(outputPath, listener)
+		end, 1)
+	end
+end
+
+
+local MY_HOTKEY = progSettings.micro_hotkey or "Ctrl+X"
+
+local clipImagePath = system.pathForFile("clip_image.bmp", system.DocumentsDirectory)
+local currentPreview = nil
+
+
+if globalHotkey.init(clipImagePath) then
+	addLogs("PLUGIN: Global keyboard and clipboard interception started!")
+	addLogs("PLUGIN: Button assigned:" .. MY_HOTKEY)
+else
+	addLogs("PLUGIN ERROR: Failed to execute hook.")
+end
+
+timer.performWithDelay(50, function()
+	local keys = globalHotkey.getPressedKeys()
+	for i = 1, #keys do
+		--print(keys[i])
+		if keys[i] == MY_HOTKEY then
+			addLogs("Hotkey triggered:" .. MY_HOTKEY)
+			if progSettings.microphone_active == "1" then startRecord() end
+		end
+	end
+
+	if globalHotkey.checkClipboardImage() then
+		addLogs("New image found in buffer! Saved to clip_image.bmp")
+
+		local command = 'ffmpeg -y -i "'.. system.pathForFile("clip_image.bmp", system.DocumentsDirectory) ..'" "'.. system.pathForFile("clip_image.png", system.DocumentsDirectory) ..'"'
+		addLogs( "Command: ".. command )
+		addLogs( tostring(os.execute( command )) )
+
+		fileSend[#fileSend+1] = system.pathForFile("clip_image.png", system.DocumentsDirectory)
+	end
+end, 0)

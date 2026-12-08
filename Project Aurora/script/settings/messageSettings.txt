@@ -1,0 +1,222 @@
+local widget = require( "widget" )
+
+mSettGroup = display.newGroup()
+mSettGroup.objs = {}
+
+
+local theme = {
+	bg        = { 0.08, 0.04, 0.12 , 1 },
+	card      = { 0.14, 0.11, 0.22, 1.0 },
+	border    = { 0.36, 0.24, 0.56, 0.8 },
+	accent    = { 0.55, 0.32, 0.90, 1.0 },
+	text      = { 0.95, 0.93, 1.0,  1.0 },
+	label     = { 0.72, 0.65, 0.85, 1.0 } 
+}
+
+
+local function chanceSett(event)
+	if ( event.phase == "editing" ) then
+
+		addLogs( "SAVE MESSAGE SETTINGS" )
+
+		local text = event.target.text
+		if event.target.text == nil or event.target.text == "" then
+			text = nil
+		end
+		local sett = event.target.sett
+
+		addLogs( "Setting: ".. sett .. ", Text: " .. tostring(text) )
+
+		if creatingMod then
+			modSett[2][sett] = text
+		else
+			messageSettings[sett] = text
+
+			local file = io.open( system.pathForFile( "messageSettings.json", system.DocumentsDirectory ), "w" )
+			if file then
+				file:write( json.prettify(messageSettings) )
+				io.close( file )
+			end
+		end
+	end
+end
+
+
+local function closeSett(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+		event.target.alpha = 0.7
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+		event.target.alpha = 1.0
+		mSettGroupVisible()
+		chatGroup.isVisible = true
+		chatGroupList.isVisible = true
+		chatGroup.field.isVisible = true
+		if scrollView then scrollView.isVisible = false end
+
+		display.getCurrentStage():setFocus( nil )
+	end
+	return true
+end
+
+
+local bgOverlay = display.newRect( mSettGroup, _CX, _CY, _CW*2, _CH*2 )
+bgOverlay:setFillColor( unpack(theme.bg) )
+bgOverlay:addEventListener( "touch", function() return true end )
+
+local headerY = getY(0.06)
+
+local titleText = display.newText({
+	parent = mSettGroup,
+	text = "Параметры генерации",
+	x = _CX,
+	y = headerY,
+	font = native.systemFontBold,
+	fontSize = 44
+})
+titleText:setFillColor( unpack(theme.text) )
+
+local closeSize = _CW * 0.05
+local closeBtn = display.newRoundedRect( mSettGroup, _CW * 0.9, headerY+_CH*0.02, closeSize, closeSize, 40 )
+closeBtn:setFillColor( unpack(theme.card) )
+closeBtn.strokeWidth = 4
+closeBtn:setStrokeColor( unpack(theme.accent) )
+closeBtn:addEventListener( "touch", closeSett )
+mSettGroup.closeSett = closeBtn
+
+local closeIcon = display.newText({
+	parent = mSettGroup,
+	text = "✕",
+	x = closeBtn.x,
+	y = closeBtn.y,
+	font = native.systemFontBold,
+	fontSize = 36
+})
+closeIcon:setFillColor( unpack(theme.text) )
+
+
+local settScroll = widget.newScrollView({
+	x = _CX,
+	y = getY(0.54),
+	width = _CW,
+	height = _CH * 0.84,
+	horizontalScrollDisabled = true,
+	hideBackground = true,
+	bottomPadding = 60
+})
+mSettGroup:insert( settScroll )
+mSettGroup.settScroll = settScroll
+
+
+local function createStyledField( params )
+	local cardW = params.width
+	local cardH = params.height
+	local x = params.x
+	local y = params.y
+
+	
+	local label = display.newText({
+		text = params.title,
+		x = x - cardW * 0.5 + 12,
+		y = y - cardH * 0.5 - 24,
+		font = native.systemFontBold,
+		fontSize = 28
+	})
+	label.anchorX = 0
+	label:setFillColor( unpack(theme.label) )
+	settScroll:insert( label )
+
+	
+	local card = display.newRoundedRect( x, y, cardW, cardH, 24 )
+	card:setFillColor( unpack(theme.card) )
+	card.strokeWidth = 3
+	card:setStrokeColor( unpack(theme.border) )
+	settScroll:insert( card )
+
+	
+	local field = native.newTextBox( x, y, cardW - 24, cardH - 16 )
+	field.isEditable = true
+	field.size = 36
+	field.placeholder = params.placeholder or ""
+	field.sett = params.sett
+	field.text = messageSettings[params.sett] or params.default
+	field:addEventListener( "userInput", chanceSett )
+	settScroll:insert( field )
+
+	
+	mSettGroup[params.fieldName] = field
+	table.insert( mSettGroup.objs, params.fieldName )
+end
+
+
+local fullW = _CW * 0.88
+local colW  = _CW * 0.42
+local leftX = _CW * 0.27
+local rightX = _CW * 0.73
+local rowH = 95
+local startY = 170
+local stepY = 165
+
+
+createStyledField({
+	fieldName = "promtField",
+	title = "System Prompt",
+	sett = "promt",
+	default = "",
+	placeholder = "Введите системную инструкцию...",
+	x = _CX,
+	y = startY,
+	width = fullW,
+	height = 220
+})
+
+
+local gridParams = {
+	{ name = "temperatureField", title = language.messSett_Temperature, sett = "temperature", def = "0.8" },
+	{ name = "n_predictField", title = language.messSett_NPredict, sett = "n_predict", def = "-1"  },
+	{ name = "top_kField", title = language.messSett_TopK, sett = "top_k", def = "40"  },
+	{ name = "top_pField", title = language.messSett_TopP, sett = "top_p", def = "0.95"},
+	{ name = "min_pField", title = language.messSett_MinP, sett = "min_p", def = "0.05"},
+	{ name = "typical_pField", title = language.messSett_TypicalP, sett = "typical_p", def = "1.0" },
+	{ name = "seedField", title = language.messSett_Seed, sett = "seed", def = "-1"  },
+	{ name = "repeat_penaltyField", title = language.messSett_RepeatPenalty, sett = "repeat_penalty", def = "1.0" },
+	{ name = "repeat_last_nField", title = language.messSett_RepeatLastN,  sett = "repeat_last_n",  def = "64"  },
+	{ name = "penalize_nlField", title = language.messSett_PenalizeNL, sett = "penalize_nl", def = "1"   }
+}
+
+local gridStartY = startY + 210
+
+for i, item in ipairs(gridParams) do
+	local col = (i - 1) % 2
+	local row = math.floor((i - 1) / 2)
+	local posX = (col == 0) and leftX or rightX
+	local posY = gridStartY + row * stepY
+
+	createStyledField({
+		fieldName = item.name,
+		title = item.title,
+		sett = item.sett,
+		default = item.def,
+		x = posX,
+		y = posY,
+		width = colW,
+		height = rowH
+	})
+end
+
+
+function mSettGroupVisible()
+	local targetState = not mSettGroup.isVisible
+	mSettGroup.isVisible = targetState
+
+	for i = 1, #mSettGroup.objs do
+		local obj = mSettGroup[mSettGroup.objs[i]]
+		if obj then
+			obj.isVisible = targetState
+		end
+	end
+end
+
+
+mSettGroup.isVisible = true
+mSettGroupVisible()

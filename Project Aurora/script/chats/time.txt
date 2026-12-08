@@ -1,0 +1,4 @@
+function sendTime()
+	addLogs( "SEND TIMER MESSAGE" )
+	send("time")
+end

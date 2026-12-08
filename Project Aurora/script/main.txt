@@ -1,0 +1,709 @@
+json = require( "json" )
+widget = require( "widget" )
+lfs = require( "lfs" )
+mime = require( "mime" )
+socket = require("socket")
+
+globalHotkey = require("plugin_globalHotkey")
+
+
+_CX = display.contentCenterX
+_CY = display.contentCenterY
+_CW = display.viewableContentWidth
+_CH = display.viewableContentHeight
+
+function getY(y)
+	return display.screenOriginY + (display.actualContentHeight * y)
+end
+
+
+logs = ""
+function addLogs(text)
+	if progSettings then 
+		if progSettings.logs_onoff == "1" then
+			local date = os.date("*t")
+			local time = date.hour ..":".. date.min ..":".. date.sec .. "   "
+			logs = logs .. time .. text .. "\n"
+			
+			if progSettings.save_file_onoff then
+				if progSettings.permanently_save_logs then
+					saveLogs( time .. logs .. text .. "\n" )
+				end
+			end
+
+		end
+	end
+end
+
+function saveLogs(text, mode)
+	if mode ~= "a" and mode ~= "w" then
+		mode = "a"
+		if progSettings.overwriting_file == "1" then
+			mode = "w"
+		end
+	end
+
+	if mode == "w" then
+		text = logs
+	end
+
+	local file = io.open( system.pathForFile( "logs.txt", system.DocumentsDirectory ), mode )
+
+	if file then
+		file:write( text )
+		io.close( file )
+	end
+end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+chats = {}
+
+local path = system.pathForFile( "chats", system.DocumentsDirectory )
+if lfs.attributes( path, "mode" ) == "directory" then
+	
+	chatsData = json.decodeFile( system.pathForFile("chats/data.json", system.DocumentsDirectory) )
+	if chatsData == nil then chatsData = {} end
+
+	for i=1, #chatsData do
+		addLogs("Load Chat, Number: ".. i .. ", folder: " .. tostring(chatsData[i].folder))
+
+		local cpath = path .. "/" .. chatsData[i].folder
+
+		if lfs.attributes( cpath, "mode" ) == "directory" then
+			local chatPath = system.pathForFile( "chats/".. chatsData[i].folder .."/chat.json", system.DocumentsDirectory )
+			chats[i] = json.decodeFile( chatPath )
+		end
+
+	end
+
+else
+	lfs.mkdir( system.pathForFile("chats", system.DocumentsDirectory) )
+	chatsData = {}
+end
+
+addLogs( "Load Server Settings" )
+serverSettings = json.decodeFile( system.pathForFile( "serverSettings.json", system.DocumentsDirectory ) )
+if serverSettings == nil then
+	serverSettings = {}
+end
+addLogs( "Load messageSettings Settings" )
+messageSettings = json.decodeFile( system.pathForFile( "messageSettings.json", system.DocumentsDirectory ) )
+if messageSettings == nil then
+	messageSettings = {}
+end
+addLogs( "Load Program Settings" )
+progSettings = json.decodeFile( system.pathForFile( "progSettings.json", system.DocumentsDirectory ) )
+if progSettings == nil then
+	progSettings = {}
+end
+
+local time_save_logs = tonumber(progSettings.save_timer) or 60000
+if progSettings.save_timer == "0" then
+	time_save_logs = 60000
+end
+
+timer.performWithDelay( time_save_logs, function ()
+	if progSettings.save_file_onoff == "1" then
+		if progSettings.save_timer and tonumber(progSettings.save_timer) and tonumber(progSettings.save_timer) > 0 then
+			if progSettings.permanently_save_logs ~= "1" then
+				if progSettings.overwriting_file == "1" then
+					saveLogs( logs, "w" )
+				end
+			end
+		end
+	end
+end, -1 )
+
+local function myUnhandledErrorListener( event )
+	
+	local str = "---ERROR---\n"
+	str = str.. "Message: " .. tostring( event.errorMessage ) .. "\n"
+	str = str.. "Stack Trace: " .. tostring( event.stackTrace ) .. "\n"
+
+	if progSettings and progSettings.save_crash == "1" then
+		saveLogs( str, "a" )
+	end
+
+	return false
+end
+Runtime:addEventListener( "unhandledError", myUnhandledErrorListener )
+
+
+context = {}
+fileSend = {}
+
+function doResFile(path)
+	local p = system.pathForFile( path, system.ResourceDirectory )
+	local file = io.open( p, "r" )
+	if file then
+		local r = file:read( "*a" )
+		io.close(file)
+
+		local chunkName = path
+		local func, errComp = loadstring(r, chunkName)
+
+		addLogs( "DOFILE: " .. tostring(p) )
+
+		if not func then
+			print(string.lpad or "", "COMPILE ERROR [" .. chunkName .. "]:", errComp)
+			addLogs( "COMPILE ERROR [" .. tostring(chunkName) .. "]: " ..  tostring(errComp) )
+			return false, errComp
+		end
+		
+		local success, errRunt = pcall(func)
+		if not success then
+			print("RUNTIME ERROR [" .. chunkName .. "]:", errRunt)
+			addLogs( "RUNTIME ERROR [" .. tostring(chunkName) .. "]: " .. tostring(errRunt) )
+			return false, errRunt
+		end
+
+	end
+end
+
+local lang = progSettings.language or "eng"
+language = {}
+doResFile("script/language/".. lang ..".txt")
+
+doResFile("script/functions.txt")
+doResFile("script/mods.txt")
+doResFile("script/chats/chats.txt")
+doResFile("script/chats/time.txt")
+doResFile("script/integ/microphone.txt")
+doResFile("script/integ/VTubeStudio.txt")
+doResFile("script/integ/audiocpp.txt")
+doResFile("script/settings/serverSettings.txt")
+doResFile("script/settings/messageSettings.txt")
+doResFile("script/settings/progSettings.txt")
+doResFile("script/chats/memory.txt")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+function startServer(setts)
+
+	addLogs( "START LLAMA-SERVER" )
+
+	local command = string.format('start /b "" llama-server -m "%s"', setts.modelPath)
+	command = command .. ' --port '.. (setts.port or 8080)
+	command = command .. ' -np '.. (setts.np or 1)
+	
+	if setts.context ~= nil and setts.context ~= "" then command = command .. ' -c '.. setts.context end
+	if setts.ngl ~= nil and setts.ngl ~= "" then command = command .. ' -ngl '.. setts.ngl end
+	if setts.batch ~= nil and setts.batch ~= "" then command = command .. ' -b '.. setts.batch end
+	if setts.ubatch ~= nil and setts.ubatch ~= "" then command = command .. ' -ub '.. setts.ubatch end
+	
+	command = command .. ' -fa '.. (setts.fa or "auto")
+	
+	if setts.nkvo == "1" and setts.nkvo ~= "" then command = command .. ' -nkvo ' end
+	if setts.kvc ~= nil and setts.kvc ~= "" then command = command .. ' --cache-type-k '.. setts.kvc; command = command .. ' --cache-type-v '.. setts.kvc end
+	if setts.mmprojPath ~= nil and setts.mmprojPath ~= "" then command = command .. ' --mmproj '.. setts.mmprojPath end
+	if setts.loraPath ~= nil and setts.loraPath ~= "" then command = command .. ' --lora '.. setts.loraPath end
+	if setts.loraScaled ~= nil and setts.loraScaled ~= "" then command = command .. ' --lora-scaled '.. setts.loraScaled end
+	
+	addLogs( "Command: " .. command )
+	local result = os.execute( command )
+	addLogs( "Result: " .. tostring(result) )
+
+	if result == 0 or result == true then
+		return true
+	else
+		native.showAlert( "Error starting llama-server", "It is possible that llama-server is not in PATH, or the path to the model is incorrect", { "OK" } )
+	end
+end
+
+
+function askLocalAI(data, port, listener)
+	addLogs( "ASK LLAMA-SERVER AI" )
+
+	local url = "http://localhost:" .. port .. "/v1/chat/completions"
+	
+	addLogs( "URL: ".. url )
+
+	local headers = {}
+	headers["Content-Type"] = "application/json"
+	
+	local params = {}
+	params.headers = headers
+	params.body = json.encode(data)
+	addLogs( "Data: ".. json.prettify(data) )
+	
+
+	network.request(url, "POST", function(event)
+		if (event.isError) then
+			addLogs( "Llama-server ERROR: ".. tostring(event.response) )
+			if listener then listener(nil, event.response) end
+		else
+			local status, decoded = pcall(json.decode, event.response)
+			
+			if not status or not decoded then
+				addLogs( "Llama-server ERROR: JSON Parse Error:" )
+				addLogs( tostring(event.response) )
+
+				if listener then listener(nil, language.error_JsonParse) end
+			
+				return
+			end
+			
+			
+			if decoded.error then
+				addLogs( "Llama-server ERROR message: ".. tostring(decoded.error.message) )
+				addLogs( "Llama-server ERROR type: ".. tostring(decoded.error.type) )
+
+				if listener then listener(nil, decoded.error.message) end
+				return
+			end
+
+			
+			if decoded.choices and decoded.choices[1] and decoded.choices[1].message then
+				local aiAnswer = decoded.choices[1].message.content
+				if listener then listener(aiAnswer, nil) end
+			else
+				addLogs( "Llama-server ERROR: Unexpected JSON structure:" )
+				addLogs( tostring(event.response) )
+
+				if listener then listener(nil, language.error_JsonStructure) end
+			end
+		end
+	end, params)
+end
+
+
+function taskkill()
+	addLogs( "TASK KILL:" )
+	addLogs( "taskkill /f /im llama-server.exe" )
+	addLogs( "taskkill /f /im audiocpp_server.exe" )
+	addLogs( "taskkill /f /im ffmpeg.exe >nul 2>&1" )
+
+	os.execute( "taskkill /f /im llama-server.exe" )
+	os.execute( "taskkill /f /im audiocpp_server.exe" )
+	os.execute( "taskkill /f /im ffmpeg.exe >nul 2>&1" )
+	vts.close()
+end
+
+local function systemEvent(event)
+	if event.type == "applicationExit" then
+	addLogs( "PROG EXIT" )
+		taskkill()
+	end
+end
+Runtime:addEventListener("system", systemEvent)
+
+
+function restartServer()
+	addLogs( "RESTART SERVER" )
+	taskkill()
+	startServer()
+end
+
+
+function selectFileWindows(filterString)
+
+	filterString = filterString or "All Files (*.*)|*.*"
+	
+	local tempFileName = "selected_file_path.tmp"
+	local tempFilePath = system.pathForFile(tempFileName, system.DocumentsDirectory)
+	
+	os.remove(tempFilePath)
+	
+	local psCommand = string.format(
+		'powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; ' ..
+		'$dlg = New-Object System.Windows.Forms.OpenFileDialog; ' ..
+		'$dlg.Filter = \'%s\'; ' ..
+		'if ($dlg.ShowDialog() -eq \'OK\') { Set-Content -Path \'%s\' -Value $dlg.FileName -NoNewline }"',
+		filterString,
+		tempFilePath:gsub("\\", "/")
+	)
+	
+
+	addLogs( "Command: ".. psCommand )
+	os.execute(psCommand)
+	
+	
+	local file = io.open(tempFilePath, "r")
+	if file then
+		local filePath = file:read("*a")
+		file:close()
+		os.remove(tempFilePath)
+		
+		if filePath and filePath ~= "" then
+			addLogs( "File: ".. tostring(filePath) )
+			return filePath
+		end
+	end
+	
+	return nil
+end
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+local theme = {
+	bg		  = { 0.08, 0.04, 0.12 },
+	card		= { 0.14, 0.11, 0.22 },
+	cardBorder  = { 0.26, 0.20, 0.39 },
+	btnNormal   = { 0.20, 0.15, 0.40 },
+	btnHover	= { 0.28, 0.21, 0.43 },
+	accent	  = { 0.54, 0.26, 0.96 },
+	accentHover = { 0.63, 0.37, 1.00 },
+	danger	  = { 0.45, 0.14, 0.25 },
+	dangerHover = { 0.60, 0.18, 0.32 },
+	textMain	= { 0.96, 0.95, 1.00 },
+	textSub	 = { 0.68, 0.62, 0.80 }
+}
+
+
+local function createStyledButton(parent, opts)
+	local btnGroup = display.newGroup()
+	parent:insert(btnGroup)
+	btnGroup.x = opts.x
+	btnGroup.y = opts.y
+
+	local w = opts.width or 200
+	local h = opts.height or 45
+	local r = opts.radius or 14
+	local cNorm = opts.color or theme.btnNormal
+	local cHov  = opts.hoverColor or theme.btnHover
+
+	local bg = display.newRoundedRect(btnGroup, 0, 0, w, h, r)
+	bg:setFillColor(unpack(cNorm))
+	bg.strokeWidth = opts.strokeWidth or 1.5
+	bg:setStrokeColor(unpack(opts.strokeColor or theme.cardBorder))
+
+	local label = display.newText({
+		parent = btnGroup,
+		text = opts.text or "",
+		x = 0,
+		y = 0,
+		font = native.systemFontBold,
+		fontSize = opts.fontSize or 15
+	})
+	label:setFillColor(unpack(theme.textMain))
+
+	
+	local function onMouse(event)
+		if not btnGroup.isVisible or not parent.isVisible then return false end
+		local bounds = bg.contentBounds
+		local isOver = event.x >= bounds.xMin and event.x <= bounds.xMax and
+					   event.y >= bounds.yMin and event.y <= bounds.yMax
+
+		if isOver then
+			bg:setFillColor(unpack(cHov))
+		else
+			bg:setFillColor(unpack(cNorm))
+		end
+		return false
+	end
+	Runtime:addEventListener("mouse", onMouse)
+
+	
+	btnGroup:addEventListener("touch", function(event)
+		if event.phase == "began" then
+			display.getCurrentStage():setFocus(event.target)
+			btnGroup.xScale, btnGroup.yScale = 0.96, 0.96
+		elseif event.phase == "ended" or event.phase == "cancelled" then
+			btnGroup.xScale, btnGroup.yScale = 1, 1
+			display.getCurrentStage():setFocus(nil)
+			if event.phase == "ended" and opts.onRelease then
+				opts.onRelease(event)
+			end
+		end
+		return true
+	end)
+
+	return btnGroup
+end
+
+
+mainPanel = display.newGroup()
+
+local bgScreen = display.newRect(mainPanel, _CX, _CY, display.actualContentWidth*2, display.actualContentHeight*2)
+bgScreen:setFillColor(unpack(theme.bg))
+
+
+local centerCardW = math.min(_CW * 0.55)
+local centerCardH = math.min(_CH * 0.62)
+local centerCard = display.newRoundedRect(mainPanel, _CX, _CY, centerCardW, centerCardH, 28)
+centerCard:setFillColor(unpack(theme.card))
+centerCard.strokeWidth = 2
+centerCard:setStrokeColor(unpack(theme.cardBorder))
+
+
+local titleText = display.newText({
+	parent = mainPanel,
+	text = "PROJECT AURORA",
+	x = _CX,
+	y = _CY - centerCardH * 0.30,
+	font = native.systemFontBold,
+	fontSize = 64
+})
+titleText:setFillColor(unpack(theme.textMain))
+
+
+local function openModsAction()
+	mainPanel.isVisible = false
+	modsGroup.isVisible = true
+	addLogs("Open Mods Menu")
+	openModsList()
+end
+
+local function openServerSettingsAction()
+	addLogs("Open Server Settings")
+	settGroupVisible()
+	mainPanel.isVisible = false
+end
+
+local function openProgSettingsAction()
+	addLogs("Open Program Settings")
+	progSettGroupVisible()
+	mainPanel.isVisible = false
+end
+
+local function startServerAction()
+	local setts
+	if selectMod then
+		setts = mods[selectMod].server
+	else
+		setts = serverSettings
+	end
+	local result = startServer(setts)
+
+	if result then
+		mainPanel.isVisible = false
+		chatGroup.isVisible = true
+		chatGroup.field.isVisible = true
+		updChatList()
+		updChat()
+
+		if progSettings.permanent_memory == "1" then
+			startMemoryModel()
+		end
+		if progSettings.audiocpp_onoff == "1" then
+			startAudiocpp()
+		end
+		if progSettings.microphone_active == "1" then
+			startMicroAudiocpp()
+			initContinuousRecord()
+		end
+		if progSettings.vts_active == "1" then
+			vts.connect("127.0.0.1", 8001, {
+				onOpen = function()
+					if authToken then
+						vts.send("AuthenticationRequest", {
+							pluginName = PLUGIN_NAME,
+							pluginDeveloper = PLUGIN_DEV,
+							authenticationToken = authToken
+						})
+					else
+						vts.send("AuthenticationTokenRequest", {
+							pluginName = PLUGIN_NAME,
+							pluginDeveloper = PLUGIN_DEV
+						})
+					end
+				end,
+				onMessage = onMessage
+			})
+		end
+
+		chatI = #chats + 1
+		textI = 1
+	end
+end
+
+local function saveLogsAction()
+	addLogs("Logs saved manually")
+	saveLogs(logs, "a")
+end
+
+local function deleteLogsAction()
+	local path = system.pathForFile("logs.txt", system.DocumentsDirectory)
+	if path then
+		os.remove(path)
+	end
+end
+
+function mouseScroll(event)
+	if event.type == "scroll" then
+
+		if chatMess and chatMess.y then
+			if event.x >= _CW*0.2 then
+				chatMess.y = chatMess.y + event.scrollY*-2
+				saveChatY = chatMess.y
+			else
+				chatGroupList.y = chatGroupList.y + event.scrollY*-2
+			end
+		end
+		
+		
+		local activeScroll = nil
+		if mSettGroup and mSettGroup.isVisible and mSettGroup.settScroll then
+			activeScroll = mSettGroup.settScroll
+		elseif progSettGroup and progSettGroup.isVisible and progSettGroup.settScroll then
+			activeScroll = progSettGroup.settScroll
+		end
+
+		if activeScroll then
+			local _, currentY = activeScroll:getContentPosition()
+			local newY = currentY - ( event.scrollY * 2 )
+
+			
+			local viewHeight = activeScroll.height
+			local contentHeight = activeScroll._view._scrollHeight or viewHeight
+			local minY = math.min( 0, viewHeight - contentHeight )
+
+			if newY > 0 then
+				newY = 0
+			elseif newY < minY then
+				newY = minY
+			end
+
+			activeScroll:scrollToPosition({
+				y = newY,
+				time = 0
+			})
+		end
+	end
+end
+Runtime:addEventListener( "mouse", mouseScroll )
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+mainPanel.start = createStyledButton(mainPanel, {
+	x = _CX,
+	y = _CY + centerCardH * 0.04,
+	width = centerCardW * 0.8,
+	height = 140,
+	radius = 20,
+	text = language.main_StartServer,
+	fontSize = 56,
+	color = theme.accent,
+	hoverColor = theme.accentHover,
+	strokeColor = { 0.72, 0.50, 1.00 },
+	onRelease = startServerAction
+})
+
+
+local btnW = (centerCardW * 0.9 - 24) / 3
+local btnY = _CY + centerCardH * 0.30
+
+mainPanel.serverSettings = createStyledButton(mainPanel, {
+	x = _CX - btnW - 12,
+	y = btnY,
+	width = btnW,
+	height = 80,
+	radius = 14,
+	text = language.main_ServerBtn,
+	fontSize = 36,
+	onRelease = openServerSettingsAction
+})
+
+mainPanel.progSettings = createStyledButton(mainPanel, {
+	x = _CX,
+	y = btnY,
+	width = btnW,
+	height = 80,
+	radius = 14,
+	text = language.main_ProgramBtn,
+	fontSize = 36,
+	onRelease = openProgSettingsAction
+})
+
+mainPanel.mods = createStyledButton(mainPanel, {
+	x = _CX + btnW + 12,
+	y = btnY,
+	width = btnW,
+	height = 80,
+	radius = 14,
+	text = language.main_ModsBtn,
+	fontSize = 36,
+	onRelease = openModsAction
+})
+
+
+local topY = display.screenOriginY + 56
+local rightX = display.screenOriginX + display.actualContentWidth
+
+mainPanel.deleteLogs = createStyledButton(mainPanel, {
+	x = rightX - 180,
+	y = topY,
+	width = 320,
+	height = 80,
+	radius = 12,
+	text = language.main_DeleteLogsBtn,
+	fontSize = 36,
+	color = theme.danger,
+	hoverColor = theme.dangerHover,
+	strokeColor = { 0.65, 0.22, 0.36 },
+	onRelease = deleteLogsAction
+})
+
+mainPanel.saveLogs = createStyledButton(mainPanel, {
+	x = rightX - 520,
+	y = topY,
+	width = 320,
+	height = 80,
+	radius = 12,
+	text = language.main_SaveLogsBtn,
+	fontSize = 36,
+	onRelease = saveLogsAction
+})

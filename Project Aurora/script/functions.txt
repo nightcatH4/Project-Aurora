@@ -1,0 +1,407 @@
+
+function deleteFolder(path)
+	
+	addLogs( "DELETE FOLDER" )
+	addLogs( "Folder: " .. tostring(path) )
+
+	local attr = lfs.attributes(path)
+	if not attr or attr.mode ~= "directory" then
+		addLogs( "File error during writing: " .. tostring(path) )
+		return false, language.error_FolderNotFound
+	end
+
+	
+	for file in lfs.dir(path) do
+		addLogs( "Delete: " .. tostring(file) )
+
+		if file ~= "." and file ~= ".." then
+			local itemPath = path .. "/" .. file
+			local itemAttr = lfs.attributes(itemPath)
+
+			if itemAttr and itemAttr.mode == "directory" then
+				deleteFolder(itemPath)
+			else
+				os.remove(itemPath)
+			end
+		end
+	end
+
+	addLogs( "Delete folder: " .. tostring(path) )
+	return lfs.rmdir(path)
+end
+
+
+
+function saveChatsData()
+	addLogs( "Save Chats Data:" )
+	local file = io.open( system.pathForFile( "chats/data.json", system.DocumentsDirectory ), "w" )
+	if file then
+		addLogs( "Data: " .. json.prettify( chatsData ) )
+		file:write( string.gsub( json.prettify(chatsData), ",null", "" )  )
+		io.close( file )
+	end
+end
+
+
+
+function clearText(text)
+
+	addLogs( "Clear Text:" )
+	
+	addLogs( "Text: " .. tostring(str) )
+
+	local str = string.gsub(text, "<vts>(.-)</vts>", "")
+	str = string.gsub(str, "<system>(.-)</system>", "")
+	str = string.gsub(str, "<user>", "")
+	str = string.gsub(str, "</user>", "")
+	str = string.gsub(str, "<microphone>(.-)</microphone>", "")
+	str = string.gsub(str, "<file>(.-)</file>", "")
+	str = string.gsub(str, "<path>(.-)</path>", "")
+	str = string.gsub(str, "<memory>(.-)</memory>", "")
+	str = string.gsub(str, "<edited>(.-)</edited>", "")
+	str = string.gsub(str, "!nil!", "")
+
+	str = str:gsub("^[ \t\r\n]*\n", ""):gsub("\r?\n[ \t\r\n]*$", "")
+
+	addLogs( "New Text: ".. tostring(str) )
+
+	return str
+end
+
+
+
+
+function saveChats(chatID)
+
+	addLogs( "SAVE CHATS" )
+
+	if chatsData[chatID] == nil or chatsData[chatID].folder == nil then
+		chatsData[chatID] = {}
+
+		local time = os.date("*t")
+
+		local folder = time.year .."_".. time.month .."_".. time.day .."_".. time.hour .."_".. time.min .."_".. time.sec .."_".. math.random( 10000, 99999 )
+
+		chatsData[chatID].folder = folder
+	end
+
+	local folder = chatsData[chatID].folder
+
+	addLogs( "Folder: " .. tostring(folder) )
+
+	local folderMode = lfs.attributes( system.pathForFile("chats/"..folder, system.DocumentsDirectory), "mode" )
+
+	addLogs( "Folder mode: " .. tostring(folderMode) )
+
+	if folderMode == "directory" then
+	else
+		local success, errorString = lfs.mkdir( system.pathForFile("chats/"..folder, system.DocumentsDirectory) )
+		addLogs( "Create folder: " .. tostring(success) .. " / Error: ".. tostring(errorString) )
+	end
+
+	local file = io.open( system.pathForFile( "chats/"..folder.."/chat.json", system.DocumentsDirectory ), "w" )
+	
+	if file then
+		file:write( string.gsub( json.prettify(chats[chatID]), ",null", "" ) )
+		io.close( file )
+	end
+
+	saveChatsData()
+end
+
+
+
+
+function convertAudio(inputFilePath, outputFileName)
+
+	addLogs( "Conver Audio" )
+
+	local outputFilePath = outputFileName
+	local cmd = ""
+
+	addLogs( "File path: " .. tostring(outputFilePath) )
+
+	cmd = string.format('start /b "" ffmpeg -loglevel quiet -y -i "%s" -acodec pcm_s16le -ac 1 -ar 16000 "%s"', 
+		inputFilePath, outputFilePath)
+
+	addLogs( "Command: " .. cmd )
+
+	os.execute(cmd)
+
+	
+	return outputFilePath
+end
+
+
+
+
+
+
+
+local wdays = {
+	"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
+}
+
+function send(typeSend, add)
+	addLogs( "SEND MESSAGE" )
+
+	if timerSend then timer.cancel( timerSend ) end
+
+	local date = os.date("*t")
+	
+	local messData = "<system>\nDate: ".. date.day ..".".. date.month ..".".. date.year .." / ".. wdays[date.wday] .."\n"
+	messData = messData.. "Time: ".. date.hour ..".".. date.min ..".".. date.sec .."\n</system>\n"
+	
+	addLogs( "Message data: " .. tostring(messData) )
+
+
+	local setts
+	if selectMod then
+		setts = mods[selectMod].message
+	else
+		setts = messageSettings
+	end
+	local ServSetts
+	if selectMod then
+		ServSetts = mods[selectMod].server
+	else
+		ServSetts = serverSettings
+	end
+
+
+	if editMess == 2 then
+		addLogs( "Edit AI Message" )
+
+		context[textI] = { role = "assistant", content = chatGroup.field.text }
+		updChatList()
+		updChat()
+		editMess = nil
+		textI = textI+1
+		chatGroup.field.text = ""
+
+		return true
+
+	elseif editMess == 1 then
+		addLogs( "Edit User Message" )
+		
+		local data = context[textI].content
+
+		for k=1, #data do
+			if data[k].type == "text" and string.find(data[k].text, "<user>") then
+				
+				addLogs( "Text: ".. tostring(data[k].text) )
+
+				local txt = string.gsub(data[k].text, "<edited>(.-)</edited>", "")
+				txt = string.gsub(txt, "<user>(.-)</user>", "<user>\n".. chatGroup.field.text .. "\n</user>\n\n<edited> At: ".. messData .. " </edited>")
+				data[k].text = txt:gsub("^[ \t\r\n]*\n", ""):gsub("\r?\n[ \t\r\n]*$", "")
+			end
+		end
+
+		editMess = nil
+
+	else
+		local content = {}
+
+		if typeSend == "tap" then
+			table.insert(content, {
+				type = "text",
+				text = messData .. "\n<user>\n".. chatGroup.field.text .. "\n</user>"
+			})
+			print(chatGroup.field.text)
+			addLogs( "File Count: ".. tostring(#fileSend) )
+
+			for i=1, #fileSend do
+				addLogs( "File i: ".. i )
+				local formatFile = string.match(fileSend[i], "[^.]+$")
+
+				addLogs( "File format: ".. tostring(formatFile) )
+
+				if formatFile == "png" or formatFile == "jpg" or formatFile == "jpeg" and ServSetts.mmprojType and ServSetts.mmprojType == "image" then
+					local base64Data = loadAsBase64(fileSend[i])
+					if base64Data then
+						table.insert(content, { 
+							type = "image_url", 
+							image_url = { url = "data:image/png;base64," .. base64Data } 
+						})
+					end
+
+				elseif formatFile == "audio" then
+					local file = io.open(fileSend[i], "r")
+					if file then
+						local r = file:read("*a")
+						io.close(file)
+						table.insert(content, { 
+							type = "text", 
+							text = "\n&-& audio file transcription:\nPath: " .. fileSend[i] .. "\n&-&\ncontent: " .. r .. "\n&-&"
+						})
+					end
+
+				elseif formatFile == "microphone" then
+					local file = io.open(fileSend[i], "r")
+					if file then
+						local r = file:read("*a")
+						io.close(file)
+						table.insert(content, { 
+							type = "text", 
+							text = messData .. "\n<microphone>\n Content: " .. r .. "\n</microphone>\n"
+						})
+					end
+				else
+					local file = io.open(fileSend[i], "r")
+					if file then
+						local r = file:read("*a")
+						io.close(file)
+						table.insert(content, { 
+							type = "text", 
+							text = "\n<file>\n<path>" .. fileSend[i] .. "\n</path>\n" .. r .. "\n</file>"
+						})
+					end
+				end
+			end
+		elseif typeSend == "time" then
+			table.insert(content, {
+				type = "text",
+				text = messData .. "</no_message>"
+			})
+
+		elseif typeSend == "mmr" then
+			table.insert(content, {
+				type = "text",
+				text = "Response from memory: ".. add
+			})
+		end
+
+		addLogs( "Total: ".. json.prettify(content) )
+
+		context[textI] = { role = "user", content = content }
+	end
+
+	if context[textI+1] then
+		for i = #context, textI+1, -1 do
+			addLogs( "Delete Message: " )
+			context[i] = nil
+		end
+	end
+
+	updChat()
+	chatGroup.field.text = ""
+
+	local message = {}
+
+	local promt = mainPromt
+	if messageSettings and messageSettings.promt and messageSettings.promt ~= "" then
+		promt = promt .. setts.promt
+	end
+	
+	promt = promt .. language.promt_SystemInstruction
+
+	if type(availableEmotionNames) and VTSisReady then
+		promt = promt .. language.promt_VtsActions
+		promt = promt .. language.promt_VtsInstruction
+		for i=1, #availableEmotionNames do
+			promt = promt .. "\n".. i .. ": " .. availableEmotionNames[i]
+		end
+	end
+	addLogs( "Promt: ".. tostring(promt) )
+	table.insert(message, { role = "system", content = promt })
+
+	for i = 1, #context do
+		table.insert(message, context[i])
+	end
+
+	local data = {
+		model = "aurora",
+		messages = message,
+		temperature = tonumber(setts.temperature) or 0.8,
+		n_predict = tonumber(setts.n_predict) or -1,
+		top_k = tonumber(setts.top_k) or 40,
+		top_p = tonumber(setts.top_p) or 0.95,
+		min_p = tonumber(setts.min_p) or 0.05,
+		typical_p = tonumber(setts.typical_p) or 1.0,
+		seed = tonumber(setts.seed) or -1,
+		repeat_penalty = tonumber(setts.repeat_penalty) or 1.0,
+		repeat_last_n = tonumber(setts.repeat_last_n) or 64,
+
+		stream = false
+	}
+	if messageSettings.penalize_nl == "0" then data.penalize_nl = false end
+	
+	addLogs( "Data: ".. json.prettify(data) )
+
+	local port = ServSetts.port or 8080
+	askLocalAI(data, port, function(answer, err)
+		if err then
+			addLogs( "Error: ".. tostring(err) )
+			native.showAlert( language.alert_GenericErrTitle .. tostring(err), language.alert_ServerParamsErrDesc, { "OK" } )
+		end
+		
+		addLogs( "Answer: ".. tostring(answer) )
+		if answer then
+			if string.match(answer, "<memory>(.-)</memory>") then
+				addLogs( "Answer Memory: ".. string.match(tostring(answer), "<memory>(.-)</memory>") )
+				loadMemory(string.match(answer, "<memory>(.-)</memory>"))
+			end
+
+			context[#context+1] = { role = "assistant", content = answer }
+			chats[chatI] = context
+			
+			updChatList()
+			updChat()
+
+			textI = textI+2
+
+			saveChats( chatI )
+
+			for i=1, #fileSend do
+				local formatFile = string.match(fileSend[i], "[^.]+$")
+				copyFile( fileSend[i], "."..formatFile )
+			end
+
+			fileSend = nil
+			fileSend = {}
+
+			local foundIndices = {}
+			for numStr in string.gmatch(answer, "<vts>(%d+)</vts>") do
+				addLogs( "VTS: ".. tostring(numStr) )
+				local index = tonumber(numStr)
+				if index then
+					table.insert(foundIndices, index)
+				end
+			end
+
+			for _, index in ipairs(foundIndices) do
+				local emotionName = availableEmotionNames[index]
+				if emotionName then
+					addLogs( "Action Found #" .. tostring(index) .. " -> play: ".. tostring(emotionName) )
+					playEmotion(emotionName)
+				else
+					addLogs( "Warning: action with number not found: " .. tostring(index) )
+				end
+			end
+
+			local cleanText = clearText(answer)
+			cleanText = string.gsub( cleanText, "*(.-)*", "" )
+			cleanText = string.gsub( cleanText, '"', "" )
+			cleanText = string.gsub( cleanText, "'", "" )
+			
+			if progSettings.audiocpp_onoff == "1" then
+				generateAudio( cleanText, "temp_ai_voise.wav", function(success, filenameOrErr)
+					if not success then
+						native.showAlert( language.alert_AiAudioErrTitle, language.alert_AiAudioErrDesc, { "OK" } )
+						addLogs( "Audiocpp Error: " .. tostring(filenameOrErr) )
+						return
+					end
+					playTTSAudio( "temp_ai_voise.wav" )
+				end)
+				copyFile( system.pathForFile( "temp_ai_voise.wav", system.DocumentsDirectory ), ".voice" )
+			end
+
+			local delay = tonumber(progSettings.inactive_timer) or 150000
+			timerSend = timer.performWithDelay( delay, sendTime, -1 )
+			
+		else
+			addLogs( "Error AI: " .. tostring(err) )
+		end
+	end)
+end
+

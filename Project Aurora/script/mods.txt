@@ -1,0 +1,464 @@
+
+local theme = {
+	bgCard       = { 0.14, 0.08, 0.24, 0.90 },
+	bgCardActive = { 0.36, 0.16, 0.58, 0.95 },
+	strokeNormal = { 0.45, 0.25, 0.70, 0.50 },
+	strokeActive = { 0.75, 0.40, 1.00, 1.00 },
+	btnPrimary   = { 0.55, 0.20, 0.90, 1.00 },
+	btnSecondary = { 0.25, 0.15, 0.40, 1.00 },
+	btnDanger    = { 0.65, 0.15, 0.35, 1.00 },
+	textMain     = { 0.96, 0.93, 1.00, 1.00 },
+	textMuted    = { 0.75, 0.65, 0.90, 1.00 }
+}
+
+
+local function createStyledButton(parent, x, y, width, height, radius, label, fillColor, strokeColor)
+	local btnGroup = display.newGroup()
+	if parent then parent:insert(btnGroup) end
+	btnGroup.x, btnGroup.y = x, y
+
+	local bg = display.newRoundedRect(btnGroup, 0, 0, width, height, radius)
+	bg:setFillColor(unpack(fillColor))
+	if strokeColor then
+		bg.strokeWidth = 3
+		bg:setStrokeColor(unpack(strokeColor))
+	end
+
+	local txt = display.newText({
+		parent = btnGroup,
+		text = label,
+		x = 0,
+		y = 0,
+		font = native.systemFontBold,
+		fontSize = math.floor(height * 0.42)
+	})
+	txt:setFillColor(unpack(theme.textMain))
+
+	btnGroup.bg = bg
+	btnGroup.label = txt
+	return btnGroup
+end
+
+modsGroup = display.newGroup()
+mods = {}
+
+
+modsGroup.close = createStyledButton(
+	modsGroup, _CW * 0.08, getY(0.06), _CW * 0.045, _CW * 0.045, 22,
+	"✕", theme.btnSecondary, theme.strokeNormal
+)
+
+
+modsGroup.newMod = createStyledButton(
+	modsGroup, _CW * 0.84, getY(0.06), _CW * 0.18, _CW * 0.05, 22,
+	"+ Mod", theme.btnPrimary, theme.strokeActive
+)
+
+modsGroup.isVisible = false
+
+local function closeMods(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+
+		modsGroup.isVisible = false
+		if modsObj then modsObj.isVisible = false end
+		mainPanel.isVisible = true
+		
+		modNameField.isVisible = false
+		modSettBack.isVisible = false
+		modSettNext.isVisible = false
+
+		display.getCurrentStage():setFocus( nil )
+	end
+
+	return true
+end
+modsGroup.close:addEventListener( "touch", closeMods )
+
+local function nextSett(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+
+		if creatingMod == 1 then
+			creatingMod = 2
+			settGroupVisible()
+			mSettGroupVisible()
+			
+			settGroup.closeSett.isVisible = false
+			mSettGroup.closeSett.isVisible = false
+			modSettNext.label.text = "Save"
+
+		elseif creatingMod == 2 then
+
+			addLogs( "SAVE MOD" )
+
+			creatingMod = nil
+			mSettGroupVisible()
+
+			modNameField.isVisible = false
+			modSettBack.isVisible = false
+			modSettNext.isVisible = false
+
+			local folder
+
+			if modsData[modsID] == nil then
+
+				addLogs( "Create Folder" )
+
+				local time = os.date("*t")
+				folder = time.year .."_".. time.month .."_".. time.day .."_".. time.hour .."_".. time.min .."_".. time.sec .."_".. math.random( 10000, 99999 )
+
+				addLogs( "Folder: ".. tostring(folder) )
+
+				local folderMode = lfs.attributes( system.pathForFile("mods/"..folder, system.DocumentsDirectory), "mode" )
+
+				if folderMode ~= "directory" then
+					local success, errorString = lfs.mkdir( system.pathForFile("mods/"..folder, system.DocumentsDirectory) )
+					addLogs( "Create Folder: ".. tostring(success) .. ", Error: ".. tostring(errorString) )
+				end
+			else
+				folder = modsData[modsID].folder
+				addLogs( "Folder: ".. tostring(folder) )
+			end
+
+			mods[modsID] = {name = modNameField.text, server = modSett[1], message = modSett[2]}
+
+			addLogs( "Mods Data: ".. json.prettify(mods[modsID]) )
+
+			local file = io.open( system.pathForFile( "mods/"..folder.."/mod.json", system.DocumentsDirectory ), "w" )
+			if file then
+				file:write( json.prettify(mods[modsID]) )
+				io.close( file )
+			end
+
+			modsData[modsID] = {folder = folder}
+
+			addLogs( "Upd Mods Data: ".. modsID )
+
+			local file2 = io.open( system.pathForFile( "mods/data.json", system.DocumentsDirectory ), "w" )
+			if file2 then
+				file2:write( json.prettify(modsData) )
+				io.close( file2 )
+			end
+
+			openModsList()
+			modsGroup.isVisible = true
+		end
+
+		display.getCurrentStage():setFocus( nil )
+	end
+
+	return true
+end
+
+local function backSett(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+
+		if creatingMod == 1 then
+			creatingMod = nil
+			settGroupVisible()
+			
+			modNameField.isVisible = false
+			modSettBack.isVisible = false
+			modSettNext.isVisible = false
+			
+			modsGroup.isVisible = true
+			if modsObj then modsObj.isVisible = false end
+
+			openModsList()
+			modSett = nil
+
+		elseif creatingMod == 2 then
+			creatingMod = 1
+			mSettGroupVisible()
+			settGroupVisible()
+
+			settGroup.closeSett.isVisible = false
+			mSettGroup.closeSett.isVisible = false
+			modSettNext.label.text = language.mods_NextBtn
+		end
+
+		display.getCurrentStage():setFocus( nil )
+	end
+
+	return true
+end
+
+
+modNameField = native.newTextField( _CW * 0.35, getY(0.06), _CW * 0.56, _CW * 0.05 )
+modNameField.placeholder = language.mods_SearchPlaceholder
+
+modSettBack = createStyledButton(
+	nil, _CW * 0.72, getY(0.06), _CW * 0.13, _CW * 0.05, 18,
+	language.mods_BackBtn, theme.btnSecondary, theme.strokeNormal
+)
+modSettNext = createStyledButton(
+	nil, _CW * 0.88, getY(0.06), _CW * 0.15, _CW * 0.05, 18,
+	language.mods_NextBtn, theme.btnPrimary, theme.strokeActive
+)
+
+modSettNext:addEventListener( "touch", nextSett )
+modSettBack:addEventListener( "touch", backSett )
+
+modNameField.isVisible = false
+modSettBack.isVisible = false
+modSettNext.isVisible = false
+
+local function createNewMod(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+
+		addLogs( "CREATE MOD" )
+
+		creatingMod = 1
+		modSett = {serverSettings, messageSettings}
+
+		addLogs( "All Mods: ".. tostring(#mods) )
+
+		modsID = #mods + 1
+
+		addLogs( "Mods ID: ".. modsID )
+
+		modsGroup.isVisible = false
+		if modsObj then modsObj.isVisible = false end
+
+		sett_type = 1
+		settGroupVisible()
+
+		settGroup.closeSett.isVisible = false
+		mSettGroup.closeSett.isVisible = false
+
+		modNameField.text = ""
+		modNameField.isVisible = true
+		modSettBack.isVisible = true
+		modSettNext.isVisible = true
+		modSettBack:toFront()
+		modSettNext:toFront()
+
+		modSettNext.label.text = language.mods_NextBtn
+
+		display.getCurrentStage():setFocus( nil )
+	end
+
+	return true
+end
+modsGroup.newMod:addEventListener( "touch", createNewMod )
+
+
+addLogs( "Load Mods" )
+
+local path = system.pathForFile( "mods", system.DocumentsDirectory )
+
+if lfs.attributes( path, "mode" ) == "directory" then
+	modsData = json.decodeFile( system.pathForFile("mods/data.json", system.DocumentsDirectory) )
+	if modsData == nil then modsData = {} end
+
+	addLogs( "Mods Data: ".. json.prettify(modsData) )
+
+	for i = 1, #modsData do
+		local cpath = path .. "/" .. modsData[i].folder
+
+		addLogs( "Path: ".. tostring(cpath) )
+
+		if lfs.attributes( cpath, "mode" ) == "directory" then
+			local modPath = system.pathForFile( "mods/".. modsData[i].folder .."/mod.json", system.DocumentsDirectory )
+			mods[i] = json.decodeFile( modPath )
+		end
+	end
+else
+	addLogs( "Create Mods Folder" )
+	lfs.mkdir( system.pathForFile("mods", system.DocumentsDirectory) )
+	modsData = {}
+end
+
+local function setMod(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+
+		addLogs( "SET MOD" )
+		addLogs( "Mod ID: ".. tostring(event.target.i) )
+
+		local idx = event.target.i
+
+
+		if selectMod then
+			modsTable[selectMod]:setFillColor(unpack(theme.bgCard))
+			modsTable[selectMod]:setStrokeColor(unpack(theme.strokeNormal))
+
+			if selectMod == idx then
+				selectMod = nil
+				addLogs( "Mod: ".. "nil" )
+			else
+				modsTable[idx]:setFillColor(unpack(theme.bgCardActive))
+				modsTable[idx]:setStrokeColor(unpack(theme.strokeActive))
+				selectMod = idx
+			end
+		else
+			modsTable[idx]:setFillColor(unpack(theme.bgCardActive))
+			modsTable[idx]:setStrokeColor(unpack(theme.strokeActive))
+			selectMod = idx
+		end
+
+		display.getCurrentStage():setFocus( nil )
+	end
+
+	return true
+end
+
+local function editMod(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+
+		addLogs( "EDIT MOD" )
+		addLogs( "Mod ID: ".. tostring(event.target.i) )
+
+		local idx = event.target.i
+
+		creatingMod = 1
+		modSett = {mods[idx].server, mods[idx].message}
+		modsID = idx
+
+		modsGroup.isVisible = false
+		if modsObj then modsObj.isVisible = false end
+
+		sett_type = 1
+		settGroupVisible()
+		settGroup.closeSett.isVisible = false
+		mSettGroup.closeSett.isVisible = false
+
+		modNameField.isVisible = true
+		modSettBack.isVisible = true
+		modSettNext.isVisible = true
+		modSettNext.label.text = language.mods_NextBtn
+
+		modNameField.text = mods[idx].name
+
+		for i=1, #settGroup.uiElements do
+			local obj = settGroup.uiElements[i]
+			local objSett = settGroup.uiElements[i].sett
+			if mods[idx].server[objSett] then
+				settGroup.uiElements[i].text = mods[idx].server[objSett]
+			end
+		end
+		for i=1, #mSettGroup.objs do
+			local obj = mSettGroup.objs[i]
+			local objSett = mSettGroup[obj].sett
+			if mods[idx].message[objSett] then
+				mSettGroup[obj].text = mods[idx].message[objSett]
+			end
+		end
+
+		display.getCurrentStage():setFocus( nil )
+	end
+
+	return true
+end
+
+local function deleteMod(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+
+		addLogs( "DELETE MOD" )
+		
+		addLogs( "Mod ID: ".. tostring(event.target.i) )
+
+		local idx = event.target.i
+		local folder = modsData[idx].folder
+		local path = system.pathForFile( "mods/"..folder, system.DocumentsDirectory )
+
+		addLogs( "Path: ".. tostring(path) )
+
+		deleteFolder(path)
+
+		table.remove( mods, idx )
+		table.remove( modsData, idx )
+
+		if idx == selectMod then
+			selectMod = nil
+		end
+
+		openModsList()
+
+		addLogs( "Upd Mod Data" )
+
+		local file2 = io.open( system.pathForFile( "mods/data.json", system.DocumentsDirectory ), "w" )
+		if file2 then
+			file2:write( json.prettify(modsData) )
+			io.close( file2 )
+		end
+		display.getCurrentStage():setFocus( nil )
+	end
+	return true
+end
+
+
+function openModsList()
+	if modsObj ~= nil then
+		display.remove(modsObj)
+		modsObj = nil
+		modsTable = nil
+	end
+
+	modsObj = display.newGroup()
+	modsTable = {}
+
+	local cardWidth = _CW * 0.90
+	local cardHeight = _CH * 0.095
+	local startY = 0.18
+	local stepY = 0.115
+
+	for i = 1, #modsData do
+		local posY = getY(startY + (i - 1) * stepY)
+		local isSelected = (selectMod and selectMod == i)
+		
+		local card = display.newRoundedRect( modsObj, _CW * 0.5, posY, cardWidth, cardHeight, 28 )
+		card.strokeWidth = 3
+		card:setFillColor(unpack(isSelected and theme.bgCardActive or theme.bgCard))
+		card:setStrokeColor(unpack(isSelected and theme.strokeActive or theme.strokeNormal))
+		
+		card.i = i
+		card:addEventListener( "touch", setMod )
+		modsTable[i] = card
+		
+		local modName = display.newText({
+			parent = modsObj,
+			text = mods[i].name ~= "" and ( "# ".. i .. "   " .. mods[i].name) or ("Mod #" .. i),
+			x = _CW * 0.09,
+			y = posY,
+			width = _CW * 0.45,
+			font = native.systemFontBold,
+			fontSize = 38,
+			align = "left"
+		})
+
+		modName.anchorX = 0
+		modName:setFillColor(unpack(theme.textMain))
+		modsTable[i].modName = modName
+		
+		local editBtn = createStyledButton(
+			modsObj, _CW * 0.68, posY, _CW * 0.15, cardHeight * 0.65, 20,
+			language.mods_EditBtn, theme.btnSecondary, theme.strokeNormal
+		)
+
+		editBtn.i = i
+		editBtn:addEventListener( "touch", editMod )
+		modsTable[i].editMod = editBtn
+		
+		local delBtn = createStyledButton(
+			modsObj, _CW * 0.85, posY, _CW * 0.14, cardHeight * 0.65, 20,
+			language.mods_DeleteBtn, theme.btnDanger, nil
+		)
+
+		delBtn.i = i
+		delBtn:addEventListener( "touch", deleteMod )
+		modsTable[i].deletetMod = delBtn
+	end
+end

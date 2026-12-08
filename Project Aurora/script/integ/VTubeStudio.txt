@@ -1,0 +1,380 @@
+
+vts = {}
+local client = nil
+local isConnected = false
+local isWebSocketReady = false
+local onMessagelistener = nil
+local onOpenlistener = nil
+local receiveBuffer = ""
+
+local function bxor(a, b)
+	local res, bit = 0, 1
+	while a > 0 or b > 0 do
+		local aBit, bBit = a % 2, b % 2
+		if aBit ~= bBit then res = res + bit end
+		a = math.floor(a / 2)
+		b = math.floor(b / 2)
+		bit = bit * 2
+	end
+	return res
+end
+
+local function encodeWSFrame(text)
+
+	addLogs( "ENCODE WS FRAME" )
+
+	local len = #text
+	local header = string.char(0x81)
+	
+	if len <= 125 then
+		header = header .. string.char(0x80 + len)
+	elseif len <= 65535 then
+		header = header .. string.char(0x80 + 126, math.floor(len / 256), len % 256)
+	end
+
+	addLogs( "Header: " .. tostring(header) .. " Len: ".. tostring(len) )
+
+	local mask = { math.random(0, 255), math.random(0, 255), math.random(0, 255), math.random(0, 255) }
+	local maskStr = string.char(mask[1], mask[2], mask[3], mask[4])
+	
+	addLogs( "Mask String: " .. tostring(maskStr))
+
+	local maskedPayload = {}
+	for i = 1, len do
+		local byte = string.byte(text, i)
+		local mByte = mask[((i - 1) % 4) + 1]
+		maskedPayload[i] = string.char(bxor(byte, mByte))
+	end
+
+	return header .. maskStr .. table.concat(maskedPayload)
+end
+
+messageChunks = {}
+
+function decodeWSFrames()
+
+	addLogs( "DECODE WS FRAME" )
+
+	while #receiveBuffer >= 2 do
+		local b1 = string.byte(receiveBuffer, 1)
+		local b2 = string.byte(receiveBuffer, 2)
+		
+		local fin = math.floor(b1 / 128)
+		local opcode = b1 % 16
+		local payloadLen = b2 % 128
+		local offset = 3
+
+		if payloadLen == 126 then
+			if #receiveBuffer < 4 then return end
+			payloadLen = string.byte(receiveBuffer, 3) * 256 + string.byte(receiveBuffer, 4)
+			offset = 5
+		elseif payloadLen == 127 then
+			if #receiveBuffer < 10 then return end
+			payloadLen = 0
+			for i = 3, 10 do
+				payloadLen = payloadLen * 256 + string.byte(receiveBuffer, i)
+			end
+			offset = 11
+		end
+
+		if #receiveBuffer < offset + payloadLen - 1 then
+			return
+		end
+
+		local payload = string.sub(receiveBuffer, offset, offset + payloadLen - 1)
+		receiveBuffer = string.sub(receiveBuffer, offset + payloadLen)
+
+		if opcode == 1 or opcode == 0 then
+            table.insert(messageChunks, payload)
+            
+            if fin == 1 then
+                local fullMessage = table.concat(messageChunks)
+                messageChunks = {}
+                if onMessagelistener then
+                    onMessagelistener(fullMessage)
+                end
+            end
+
+        elseif opcode == 9 then
+            local len = #payload
+            local mask = { math.random(0, 255), math.random(0, 255), math.random(0, 255), math.random(0, 255) }
+            local maskStr = string.char(mask[1], mask[2], mask[3], mask[4])
+            local masked = {}
+            for i = 1, len do
+                local b = string.byte(payload, i)
+                masked[i] = string.char(bxor(b, mask[((i - 1) % 4) + 1]))
+            end
+            if client then
+                client:send(string.char(0x8A, 0x80 + len) .. maskStr .. table.concat(masked))
+            end
+
+        elseif opcode == 8 then
+            local code = "unknown"
+            local reason = ""
+            if #payload >= 2 then
+                code = string.byte(payload, 1) * 256 + string.byte(payload, 2)
+                reason = string.sub(payload, 3)
+            end
+            print("VTS Close! Code:", code, "  //  Reason:", reason)
+            vts.close()
+            return
+        end
+	end
+end
+
+local function update()
+	if not client then return end
+
+	while true do
+		local chunk, err, partial = client:receive(4096)
+		local data = chunk or partial
+
+		if data and #data > 0 then
+			receiveBuffer = receiveBuffer .. data
+		end
+
+		if err == "closed" then
+			vts.close()
+			return
+		elseif not data or #data == 0 then
+			break
+		end
+	end
+
+	if #receiveBuffer > 0 then
+		if not isWebSocketReady then
+			local headerEnd = string.find(receiveBuffer, "\r\n\r\n")
+			if headerEnd then
+				local headers = string.sub(receiveBuffer, 1, headerEnd)
+				receiveBuffer = string.sub(receiveBuffer, headerEnd + 4)
+				if string.find(headers, "101 Switching Protocols") then
+					isWebSocketReady = true
+					if onOpenlistener then onOpenlistener() end
+				end
+			end
+		end
+
+		if isWebSocketReady then
+			decodeWSFrames()
+		end
+	end
+end
+
+function vts.connect(host, port, listeners)
+
+	addLogs( "VTS CONNECT" )
+
+	onOpenlistener = listeners.onOpen
+	onMessagelistener = listeners.onMessage
+
+	client = socket.tcp()
+	client:settimeout(2)
+	local ok, err = client:connect(host or "127.0.0.1", port or 8001)
+	if not ok then
+		addLogs( "Failed to connect to VTS: ".. tostring(err) )
+		return false
+	end
+
+	client:settimeout(0)
+
+	local key = mime.b64(tostring(os.time()) .. tostring(math.random(1000, 9999)))
+	local handshake = 
+		"GET / HTTP/1.1\r\n" ..
+		"Host: " .. (host or "127.0.0.1") .. ":" .. (port or 8001) .. "\r\n" ..
+		"Upgrade: websocket\r\n" ..
+		"Connection: Upgrade\r\n" ..
+		"Sec-WebSocket-Key: " .. key .. "\r\n" ..
+		"Sec-WebSocket-Version: 13\r\n\r\n"
+
+	addLogs( "Handshake: ".. tostring(handshake) )
+
+	client:send(handshake)
+	Runtime:addEventListener("enterFrame", update)
+	return true
+end
+
+function vts.send(messageType, dataTable)
+
+	addLogs( "VTS SEND" )
+
+	if not client or not isWebSocketReady then return end
+	local payload = json.encode({
+		apiName = "VTubeStudioPublicAPI",
+		apiVersion = "1.0",
+		requestID = tostring(os.time()),
+		messageType = messageType,
+		data = dataTable or {}
+	})
+
+	addLogs( "Payload: ".. json.prettify(payload) )
+
+	client:send(encodeWSFrame(payload))
+end
+
+function vts.close()
+
+	addLogs( "VTS CLOSE" )
+
+	Runtime:removeEventListener("enterFrame", update)
+	if client then
+		client:close()
+		client = nil
+	end
+	isWebSocketReady = false
+	receiveBuffer = ""
+
+	VTSisReady = false
+end
+
+TOKEN_FILE = "vts_token.txt"
+
+function vts.loadToken()
+
+	addLogs( "VTS LOAD TOKEN" )
+	addLogs( "Token File: ".. tostring(TOKEN_FILE) )
+
+	local path = system.pathForFile(TOKEN_FILE, system.DocumentsDirectory)
+	local file = io.open(path, "r")
+	if file then
+		local savedToken = file:read("*a")
+		io.close(file)
+		if savedToken and savedToken ~= "" then
+			addLogs( "Saved Token: ".. tostring(savedToken) )
+			return savedToken
+		end
+	end
+	return nil
+end
+
+function vts.saveToken(token)
+	addLogs( "VTS LOAD TOKEN" )
+	addLogs( "Token File: ".. tostring(TOKEN_FILE) )
+
+	local path = system.pathForFile(TOKEN_FILE, system.DocumentsDirectory)
+	local file = io.open(path, "w")
+	if file then
+		file:write(token)
+		io.close(file)
+		addLogs("Token successfully saved to a file")
+	end
+end
+
+
+emotionsMap = {}
+availableEmotionNames = {}
+
+function registerHotkeysForAI(availableHotkeys)
+
+	addLogs( "VTS REGISTER HOTKEYS" )
+
+	emotionsMap = {}
+	availableEmotionNames = {}
+
+	for _, hk in ipairs(availableHotkeys) do
+		local cleanName = string.lower(hk.name)
+		emotionsMap[cleanName] = hk.hotkeyID
+		table.insert(availableEmotionNames, hk.name)
+	end
+
+	addLogs("Hotkeys: ", table.concat(availableEmotionNames, ", "))
+end
+
+function playEmotion(emotionName)
+
+	addLogs("PLAY EMOTION:")
+
+	if not emotionName then return false end
+	
+	local key = string.lower(tostring(emotionName))
+	local hotkeyID = emotionsMap[key]
+
+	addLogs("Hotkeys ID: ".. tostring(hotkeyID))
+
+	if hotkeyID then
+		vts.send("HotkeyTriggerRequest", {
+			hotkeyID = hotkeyID
+		})
+		addLogs("Emotion Activated: ".. tostring(emotionName))
+		return true
+	else
+		addLogs("The AI ​​requested an unknown emotion: ".. tostring(emotionName))
+		return false
+	end
+end
+
+function vts.checkExpressions()
+	vts.send("ExpressionStateRequest", {
+		details = true
+	})
+end
+
+
+
+
+PLUGIN_NAME = "Solar2D Native Bridge"
+PLUGIN_DEV = "Developer"
+authToken = vts.loadToken()
+
+activeExpression = ""
+VTSisReady = false
+
+function onMessage(rawJson)
+	addLogs("VTS ON MESSAGE:")
+
+	addLogs("Raw JSON: ".. tostring(rawJson))
+
+	local res = json.decode(rawJson)
+	if not res then
+		addLogs("Error JSON")
+		return 
+	end
+
+	if not res then return end
+	
+	addLogs("Message Type: ".. tostring(res.messageType))
+
+	if res.messageType == "AuthenticationTokenResponse" and res.data.authenticationToken then
+		authToken = res.data.authenticationToken
+		vts.saveToken(authToken)
+		
+		vts.send("AuthenticationRequest", {
+			pluginName = PLUGIN_NAME,
+			pluginDeveloper = PLUGIN_DEV,
+			authenticationToken = authToken
+		})
+
+	elseif res.messageType == "AuthenticationResponse" then
+		if res.data.authenticated then
+			addLogs("VTS Authorized")
+			vts.send("HotkeysInCurrentModelRequest")
+			VTSisReady = true
+		else
+			addLogs("VTS Authorization rejected: ".. tostring(res.data.reason))
+			authToken = nil
+			vts.send("AuthenticationTokenRequest", {
+				pluginName = PLUGIN_NAME,
+				pluginDeveloper = PLUGIN_DEV
+			})
+		end
+
+	elseif res.messageType == "HotkeysInCurrentModelResponse" then
+		local list = res.data.availableHotkeys
+		addLogs("Hotkeys found: ".. tostring(#list))
+		
+		if #list > 0 then
+			registerHotkeysForAI(list)
+		else
+			addLogs("The hotkey list is empty")
+		end
+
+	elseif res.messageType == "ExpressionStateResponse" then
+		activeExpression = ""
+		for _, exp in ipairs(res.data.expressions) do
+			local status = exp.active and "on" or "off"
+
+			activeExpression = activeExpression .. exp.name .. ": " .. status .. "\n"
+		end
+
+	end
+end
+

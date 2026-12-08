@@ -1,0 +1,262 @@
+settGroup = display.newGroup()
+settGroup.isVisible = false
+settGroup.uiElements = {}
+
+
+local colors = {
+	bg          = { 0.08, 0.04, 0.12 },
+	panel       = { 0.14, 0.11, 0.24 },
+	inputBg     = { 0.19, 0.15, 0.32 },
+	stroke      = { 0.45, 0.32, 0.75 },
+	accent      = { 0.58, 0.36, 0.92 },
+	textMain    = { 0.95, 0.94, 0.98 },
+	textMuted   = { 0.72, 0.67, 0.85 },
+	closeBtn    = { 0.85, 0.28, 0.45 } 
+}
+
+
+local function addUI(obj)
+	settGroup:insert(obj)
+	settGroup.uiElements[#settGroup.uiElements + 1] = obj
+	return obj
+end
+
+
+local function chanceSett(event)
+	if ( event.phase == "editing" ) then
+
+		addLogs( "SAVE SERVER SETTINGS" )
+
+		local sett = event.target.sett
+
+		local text = event.target.text
+		if event.target.text == nil or event.target.text == "" then
+			text = nil
+		end
+
+		addLogs( "Setting: ".. tostring(sett) .. ", Text: ".. tostring(text) )
+
+		if creatingMod then
+			modSett[1][sett] = text
+		else
+			serverSettings[sett] = text
+
+			local file = io.open( system.pathForFile( "serverSettings.json", system.DocumentsDirectory ), "w" )
+			if file then
+				file:write( json.prettify(serverSettings) )
+				io.close( file )
+			end
+		end
+	end
+end
+
+
+local function closeSett(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+		event.target.alpha = 0.7
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+		event.target.alpha = 1.0
+		display.getCurrentStage():setFocus( nil )
+		settGroupVisible()
+		if mainPanel then
+			mainPanel.isVisible = true
+		end
+	end
+	return true
+end
+
+
+local bgOverlay = addUI( display.newRect( _CX, _CY, _CW*2, _CH*2 ) )
+bgOverlay:setFillColor( unpack(colors.bg) )
+
+
+local panelW, panelH = _CW * 0.9, _CH * 0.88
+local mainCard = addUI( display.newRoundedRect( _CX, _CY + _CH * 0.02, panelW, panelH, 28 ) )
+mainCard:setFillColor( unpack(colors.panel) )
+mainCard.strokeWidth = 2
+mainCard:setStrokeColor( unpack(colors.stroke) )
+
+
+local titleText = addUI( display.newText({
+	text = language.servSett_Title,
+	x = _CX,
+	y = getY(0.11),
+	font = native.systemFontBold,
+	fontSize = 44
+}) )
+titleText:setFillColor( unpack(colors.textMain) )
+
+
+local closeBtnSize = _CW * 0.05
+local closeX = _CX + panelW * 0.5 - closeBtnSize * 0.9
+local closeY = getY(0.11)
+
+settGroup.closeSett = addUI( display.newRoundedRect( closeX, closeY, closeBtnSize, closeBtnSize, 16 ) )
+settGroup.closeSett:setFillColor( unpack(colors.closeBtn) )
+settGroup.closeSett:addEventListener( "touch", closeSett )
+
+local closeIcon = addUI( display.newText({
+	text = "✕",
+	x = closeX,
+	y = closeY,
+	font = native.systemFontBold,
+	fontSize = 36
+}) )
+closeIcon:setFillColor( unpack(colors.textMain) )
+
+
+local function createStyledField(opts)
+	local x, y, w, h = opts.x, opts.y, opts.w, opts.h
+	
+	
+	local label = addUI( display.newText({
+		text = opts.label,
+		x = x - w * 0.5 + 8,
+		y = y - h * 0.5 - 18,
+		font = native.systemFontBold,
+		fontSize = 24
+	}) )
+	label.anchorX = 0
+	label:setFillColor( unpack(colors.textMuted) )
+
+	
+	local boxBg = addUI( display.newRoundedRect( x, y, w, h, 16 ) )
+	boxBg:setFillColor( unpack(colors.inputBg) )
+	boxBg.strokeWidth = 2
+	boxBg:setStrokeColor( unpack(colors.stroke) )
+
+	
+	local field = native.newTextField( x, y, w - 24, h - 10 )
+	field.placeholder = opts.placeholder or ""
+	field.isEditable = true
+	field.size = 32
+	field.sett = opts.sett
+	field.text = serverSettings[opts.sett] or opts.default or ""
+	field:addEventListener( "userInput", chanceSett )
+	
+	
+	settGroup.uiElements[#settGroup.uiElements + 1] = field
+	settGroup[opts.fieldName] = field
+	
+	return field
+end
+
+
+local fullW = panelW * 0.88
+local leftEdge = _CX - fullW * 0.5
+local gap = _CW * 0.025
+local fieldH = _CH * 0.058
+
+
+createStyledField({
+	fieldName = "modelPathField", sett = "modelPath",
+	label = language.servSett_ModelPath, placeholder = " ",
+	x = _CX, y = getY(0.21), w = fullW, h = fieldH
+})
+
+
+createStyledField({
+	fieldName = "mmprojPathField", sett = "mmprojPath",
+	label = language.servSett_MmprojPath, placeholder = " ",
+	x = _CX, y = getY(0.32), w = fullW, h = fieldH
+})
+
+
+
+local w4_1 = (fullW - gap * 2) * 0.30
+local w4_2 = (fullW - gap * 2) * 0.25
+local w4_3 = (fullW - gap * 2) * 0.45
+local y4 = getY(0.55)
+
+createStyledField({
+	fieldName = "contextField", sett = "context",
+	label = language.servSett_Context, placeholder = "4096",
+	x = leftEdge + w4_1 * 0.5, y = y4, w = w4_1, h = fieldH
+})
+
+createStyledField({
+	fieldName = "portField", sett = "port",
+	label = language.servSett_Port, placeholder = "8080", default = "8080",
+	x = leftEdge + w4_1 + gap + w4_2 * 0.5, y = y4, w = w4_2, h = fieldH
+})
+
+local w5 = (fullW - gap * 3) / 4
+local y5 = getY(0.67)
+
+createStyledField({
+	fieldName = "nglField", sett = "ngl",
+	label = language.servSett_NGL, placeholder = "99",
+	x = leftEdge + w5 * 0.5, y = y5, w = w5, h = fieldH
+})
+
+createStyledField({
+	fieldName = "batchField", sett = "batch",
+	label = language.servSett_Batch, placeholder = "512",
+	x = leftEdge + (w5 + gap) * 1 + w5 * 0.5, y = y5, w = w5, h = fieldH
+})
+
+createStyledField({
+	fieldName = "ubatchField", sett = "ubatch",
+	label = language.servSett_UBatch, placeholder = "512",
+	x = leftEdge + (w5 + gap) * 2 + w5 * 0.5, y = y5, w = w5, h = fieldH
+})
+
+createStyledField({
+	fieldName = "faField", sett = "fa",
+	label = language.servSett_Fa, placeholder = "auto", default = "auto",
+	x = leftEdge + (w5 + gap) * 3 + w5 * 0.5, y = y5, w = w5, h = fieldH
+})
+
+
+local w6 = (fullW - gap * 2) / 3
+local y6 = getY(0.79)
+
+createStyledField({
+	fieldName = "nkvoField", sett = "nkvo",
+	label = language.servSett_Nkvo, placeholder = "0", default = "0",
+	x = leftEdge + w6 * 0.5, y = y6, w = w6, h = fieldH
+})
+
+createStyledField({
+	fieldName = "kvcField", sett = "kvc",
+	label = language.servSett_KV, placeholder = "f16", default = "f16",
+	x = leftEdge + (w6 + gap) * 1 + w6 * 0.5, y = y6, w = w6, h = fieldH
+})
+
+createStyledField({
+	fieldName = "npField", sett = "np",
+	label = language.servSett_Np, placeholder = "1", default = "1",
+	x = leftEdge + (w6 + gap) * 2 + w6 * 0.5, y = y6, w = w6, h = fieldH
+})
+
+
+local w7_1 = (fullW - gap) * 0.72
+local w7_2 = (fullW - gap) * 0.28
+local y7 = getY(0.91)
+
+createStyledField({
+	fieldName = "loraPathField", sett = "loraPath",
+	label = language.servSett_LoraPath, placeholder = "",
+	x = leftEdge + w7_1 * 0.5, y = y7, w = w7_1, h = fieldH
+})
+
+createStyledField({
+	fieldName = "loraScaledField", sett = "loraScaled",
+	label = language.servSett_LoraScale, placeholder = "1.0", default = "1.0",
+	x = leftEdge + w7_1 + gap + w7_2 * 0.5, y = y7, w = w7_2, h = fieldH
+})
+
+
+function settGroupVisible()
+	local targetState = not settGroup.isVisible
+	settGroup.isVisible = targetState
+	
+	for i = 1, #settGroup.uiElements do
+		settGroup.uiElements[i].isVisible = targetState
+	end
+end
+
+
+settGroup.isVisible = true
+settGroupVisible()

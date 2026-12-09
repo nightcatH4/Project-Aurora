@@ -49,7 +49,7 @@ User messages and system events include specific XML-like tags:
 ```text
 
 model = "tts-model", -- Necessary
-instruct = "female, middle-aged, low pitch, whisper"
+instruct = "female, middle-aged, low pitch, whisper",
 language = "English",
 position_temperature = 1.5,
 class_temperature = 0.0,

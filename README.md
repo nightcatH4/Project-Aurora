@@ -1,10 +1,17 @@
 # Project Aurora
 
+
+<img width="1330" height="755" alt="image" src="https://github.com/user-attachments/assets/584f9a6a-5e62-4540-9232-e65b8a950dbc" />
+<img width="1283" height="718" alt="image" src="https://github.com/user-attachments/assets/a84a0b61-85ca-4063-9485-14453496d81e" />
+<img width="1299" height="736" alt="image" src="https://github.com/user-attachments/assets/47a0bd19-4d8b-4515-ac20-4d575c59c341" />
+<img width="1320" height="739" alt="image" src="https://github.com/user-attachments/assets/d1ce8740-4c18-4c8f-9e56-93a395dec920" />
+
+
 [🇬🇧 English](#english) | [🇷🇺 Русский](#русский)
 
 ---
 
-### 💬 Example System Prompts / Примеры системных промптов
+### 💬 Example System Prompts and Example audiocpp Payloads / Примеры системных промптов
 
 <details>
 <summary><b>Default Companion Prompt (English)</b></summary>
@@ -30,6 +37,87 @@ User messages and system events include specific XML-like tags:
 - Never wrap your normal spoken response in `<user>` or `<system>` tags.
 - Keep responses natural and conversational, especially when replying to `<microphone>` input (since your reply may be read aloud via TTS).
 
+```
+
+</details>
+
+<details>
+<summary><b>Omnivoice Payload</b></summary>
+
+```text
+
+model = "tts-model", -- Necessary
+instruct = "female, middle-aged, low pitch, whisper"
+language = "English",
+position_temperature = 1.5,
+class_temperature = 0.0,
+guidance_scale = 2.5,
+num_inference_steps = 32
+
+```
+
+</details>
+
+<details>
+<summary><b>Qwen3-TTS VoiceDesigner Payload</b></summary>
+
+```text
+
+model = "tts-model",
+instruct = "Спокойный мужской голос, 35 лет, мягкий тембр",
+language = "English",
+do_sample = true,
+temperature = 0.9,
+top_k = 50,
+top_p = 1.0,
+repetition_penalty = 1.05,
+seed = 42
+
+```
+
+</details>
+
+<details>
+<summary><b>kokoro_tts Payload</b></summary>
+
+```
+model = "tts-model",
+voice = "af_heart",
+speed = 1.0
+```
+
+</details>
+
+<details>
+<summary><b>supertonic Payload</b></summary>
+
+```
+model = "tts-model",
+voice = "F1",
+speed = 1.0,
+seed = 42
+```
+
+</details>
+
+<details>
+<summary><b>parler_tts Payload</b></summary>
+
+```
+model = "tts-model",
+instruct = "A female speaker with a clear, warm voice speaks at a moderate pace with clean studio audio.",
+seed = 42
+```
+
+</details>
+
+<details>
+<summary><b>voxcpm Payload</b></summary>
+
+```
+model = "tts-model",
+instruct = "Young woman, bright friendly voice, natural conversational rhythm",
+seed = 42
 ```
 
 </details>
@@ -192,7 +280,3 @@ All logical code is located in `Resources/script/` as plain-text `.txt` Lua scri
 * `resource.car` — скомпилированный main.lua, который только запускает main.txt.
 * `plugin_globalHotkey.dll` — библиотека на C++ для глобальных биндов и буфера обмена.
 * `plugin_globalHotkey.dll.txt` — исходный код `plugin_globalHotkey.dll`.
-
-
-
-

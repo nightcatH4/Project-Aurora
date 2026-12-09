@@ -12,7 +12,7 @@ function startAudiocpp()
 		max_loaded_models = 1,
 		models = {
 			{
-				id = "omnivoice-tts",
+				id = "tts-model",
 				family = progSettings.audiocpp_family,
 				path = progSettings.audiocpp_model,
 				task = "tts",
@@ -26,6 +26,7 @@ function startAudiocpp()
 	local file, err = io.open(configPath, "w")
 	if not file then
 		addLogs( "Error creating config: ".. tostring(err) )
+		return false
 	end
 	file:write(json.encode(configData))
 	file:close()
@@ -50,17 +51,47 @@ function generateAudio(text, output, listener)
 	
 	addLogs( "GENERATE AUDIO" )
 
+	--local payload = {
+	--	model = "tts-model",
+	--	input = clearText(text),
+	--	instruct = progSettings.audiocpp_instruct,
+	--	language = "Russian",
+	--	position_temperature = 1.5,
+	--	class_temperature = 0.0,
+	--	guidance_scale = 2.5,
+	--	num_inference_steps = 32,
+	--	seed = 42
+	--}
+
 	local payload = {
-		model = "omnivoice-tts",
-		input = clearText(text),
-		instruct = progSettings.audiocpp_instruct,
-		language = "Russian",
-		position_temperature = 1.5,
-		class_temperature = 0.0,
-		guidance_scale = 2.5,
-		num_inference_steps = 32,
-		seed = 42
+		model = "tts-model",
+		language = "English"
 	}
+
+	if progSettings and progSettings.audiocpp_command then
+		local chunk, err = loadstring("return {" .. progSettings.audiocpp_command .. "}")
+		
+		if not chunk then
+			addLogs("Error: ".. err)
+			native.showAlert( language.alert_audioPayloadTitle, language.alert_audioPayloadDesc, { "OK" } )
+		else
+			addLogs("Payload = ".. "{" .. progSettings.audiocpp_command .. "}")
+
+			setfenv(chunk, {})
+
+			local ok
+			ok, payload = pcall(chunk)
+
+			if not ok then
+				addLogs("Error: ".. tostring(payload))
+				native.showAlert( language.alert_audioPayloadTitle, language.alert_audioPayloadDesc, { "OK" } )
+			end
+		end
+	else
+		native.showAlert( language.alert_audioPayloadTitle, language.alert_audioPayloadDesc, { "OK" } )
+	end
+
+	if payload then payload.input = clearText(text) end
 
 	addLogs( "Payload: ".. json.prettify(payload) )
 
@@ -76,8 +107,8 @@ function generateAudio(text, output, listener)
 			local file = io.open( system.pathForFile( output, system.DocumentsDirectory ), "wb" )
 			if file then
 				file:write( event.response )
+				io.close( file )
 			end
-			io.close( file )
 			listener(true, output, system.DocumentsDirectory)
 		else
 			listener(false, language.error_TtsNetwork .. tostring(event.status) .. " :  " .. tostring(event.response))

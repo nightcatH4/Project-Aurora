@@ -337,6 +337,9 @@ local function editMod(event)
 		modSettBack.isVisible = true
 		modSettNext.isVisible = true
 		modSettNext.label.text = language.mods_NextBtn
+		
+		modSettBack:toFront()
+		modSettNext:toFront()
 
 		modNameField.text = mods[idx].name
 

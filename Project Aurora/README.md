@@ -4,7 +4,7 @@
 
 ---
 
-### 💬 Example System Prompts / Примеры системных промптов
+### 💬 Example System Prompts and Example audiocpp Payloads / Примеры системных промптов
 
 <details>
 <summary><b>Default Companion Prompt (English)</b></summary>
@@ -30,6 +30,87 @@ User messages and system events include specific XML-like tags:
 - Never wrap your normal spoken response in `<user>` or `<system>` tags.
 - Keep responses natural and conversational, especially when replying to `<microphone>` input (since your reply may be read aloud via TTS).
 
+```
+
+</details>
+
+<details>
+<summary><b>Omnivoice Payload</b></summary>
+
+```text
+
+model = "tts-model", -- Necessary
+instruct = "female, middle-aged, low pitch, whisper"
+language = "English",
+position_temperature = 1.5,
+class_temperature = 0.0,
+guidance_scale = 2.5,
+num_inference_steps = 32
+
+```
+
+</details>
+
+<details>
+<summary><b>Qwen3-TTS VoiceDesigner Payload</b></summary>
+
+```text
+
+model = "tts-model",
+instruct = "Спокойный мужской голос, 35 лет, мягкий тембр",
+language = "English",
+do_sample = true,
+temperature = 0.9,
+top_k = 50,
+top_p = 1.0,
+repetition_penalty = 1.05,
+seed = 42
+
+```
+
+</details>
+
+<details>
+<summary><b>kokoro_tts Payload</b></summary>
+
+```
+model = "tts-model",
+voice = "af_heart",
+speed = 1.0
+```
+
+</details>
+
+<details>
+<summary><b>supertonic Payload</b></summary>
+
+```
+model = "tts-model",
+voice = "F1",
+speed = 1.0,
+seed = 42
+```
+
+</details>
+
+<details>
+<summary><b>parler_tts Payload</b></summary>
+
+```
+model = "tts-model",
+instruct = "A female speaker with a clear, warm voice speaks at a moderate pace with clean studio audio.",
+seed = 42
+```
+
+</details>
+
+<details>
+<summary><b>voxcpm Payload</b></summary>
+
+```
+model = "tts-model",
+instruct = "Young woman, bright friendly voice, natural conversational rhythm",
+seed = 42
 ```
 
 </details>

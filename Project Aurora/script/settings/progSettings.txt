@@ -7,7 +7,7 @@ progSettGroup.objs = {}
 
 
 local theme = {
-	bg        = { 0.08, 0.04, 0.12, 1 },
+	bg        = { 0.10, 0.10, 0.12, 1.0 },
 	card      = { 0.14, 0.11, 0.22, 1.0 },
 	border    = { 0.36, 0.24, 0.56, 0.8 },
 	accent    = { 0.55, 0.32, 0.90, 1.0 },
@@ -115,8 +115,9 @@ local gridParams = {
 	{ name = "audiocpp_model", title = language.progSett_AudioModelPath, sett = "audiocpp_model", def = "", wide = true },
 	{ name = "audiocpp_family", title = language.progSett_AudioFamily, sett = "audiocpp_family", def = "" },
 	{ name = "audiocpp_backend", title = language.progSett_AudioBackend, sett = "audiocpp_backend", def = "" },
-	{ name = "audiocpp_instruct", title = language.progSett_AudioInstruct, sett = "audiocpp_instruct", def = "", wide = true },
+	--{ name = "audiocpp_instruct", title = language.progSett_AudioInstruct, sett = "audiocpp_instruct", def = "", wide = true },
 	{ name = "audiocpp_port", title = language.progSett_AudioPort, sett = "audiocpp_port", def = "8083", wide = true },
+	{ name = "audiocpp_command", title = language.progSett_AudioCommand, sett = "audiocpp_command", def = "", wide = true, height = 440 },
 
 	{ section = "System Logic" },
 	{ name = "main_promt", title = language.progSett_Prompt, sett = "main_promt", def = "language - russian. Пиши только то, что говоришь, без описания дейсвий и без *. !-!no message!-!  это служебное сообщение от программы, значит - пользователь ничего не писал, или даже возможно его нет рядом, эта функция нужна чтобы ИИ мог сам начать разговор. Если не хочешь говорить, можешь просто промолчать, написав только !nil!", wide = true, height = 260 },
@@ -176,7 +177,7 @@ for _, item in ipairs(gridParams) do
 			x = _CX - fullW * 0.5 + 8,
 			y = cursorY,
 			font = native.systemFontBold,
-			fontSize = 32
+			fontSize = 28
 		})
 		secTitle.anchorX = 0
 		secTitle:setFillColor( unpack(theme.section) )
@@ -186,7 +187,7 @@ for _, item in ipairs(gridParams) do
 
 	elseif item.isToggle then
 		flushRow()
-		local cardH = 95
+		local cardH = 85
 		local y = cursorY + cardH * 0.6
 
 		local card = display.newRoundedRect( _CX, y, fullW, cardH, 24 )
@@ -241,7 +242,7 @@ for _, item in ipairs(gridParams) do
 		if isWide then flushRow() end
 
 		local cardW = isWide and fullW or colW
-		local cardH = item.height or 95
+		local cardH = item.height or 85
 		local posX  = isWide and _CX or ((colIndex == 0) and leftX or rightX)
 		local posY  = cursorY + cardH * 0.5
 
@@ -251,7 +252,7 @@ for _, item in ipairs(gridParams) do
 			x = posX - cardW * 0.5 + 12,
 			y = posY - cardH * 0.5 - 24,
 			font = native.systemFontBold,
-			fontSize = 26
+			fontSize = 24
 		})
 		label.anchorX = 0
 		label:setFillColor( unpack(theme.label) )
@@ -267,7 +268,7 @@ for _, item in ipairs(gridParams) do
 		
 		local field = native.newTextBox( posX, posY, cardW - 28, cardH - 16 )
 		field.isEditable = true
-		field.size = 34
+		field.size = 32
 		field.sett = item.sett
 		field.text = tostring(progSettings[item.sett] or item.def)
 		field:addEventListener( "userInput", onProgInput )

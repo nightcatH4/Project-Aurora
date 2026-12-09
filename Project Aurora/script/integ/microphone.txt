@@ -14,7 +14,7 @@ function startMicroAudiocpp()
 		max_loaded_models = 1,
 		models = {
 			{
-				id = "crisperwhisper-2",
+				id = "stt-model",
 				family = progSettings.audiocpp_recognition_family,
 				path = progSettings.audiocpp_recognition_model,
 				task = "asr",
@@ -43,7 +43,7 @@ function startMicroAudiocpp()
 
 	addLogs( "Audiocpp Micro Start: " .. result )
 
-	if result == "0" or result == true then
+	if result == "0" or result == "true" then
 		return true
 	else
 		native.showAlert( language.alert_MicServerErrTitle, language.alert_MicServerErrDesc, { "OK" } )
@@ -80,7 +80,7 @@ function speechToText(audioPath, listener)
 		return
 	end
 
-	local port = progSettings.audiocpp_asr_port or 8084
+	local port = progSettings.audiocpp_recognition_port or 8084
 	local url = "http://127.0.0.1:" .. port .. "/v1/audio/transcriptions"
 	local boundary = "----Solar2DAudioCppBoundary" .. tostring(os.time())
 
@@ -89,7 +89,7 @@ function speechToText(audioPath, listener)
 		"--" .. boundary,
 		'Content-Disposition: form-data; name="model"',
 		"",
-		"crisperwhisper-2",
+		"stt-model",
 
 		"--" .. boundary,
 		'Content-Disposition: form-data; name="file"; filename="audio.wav"',
@@ -278,7 +278,7 @@ timer.performWithDelay(50, function()
 		end
 	end
 
-	if globalHotkey.checkClipboardImage() then
+	if globalHotkey.checkClipboardImage() and serverSettings and serverSettings.mmprojPath and serverSettings.mmprojPath ~= "" then
 		addLogs("New image found in buffer! Saved to clip_image.bmp")
 
 		local command = 'ffmpeg -y -i "'.. system.pathForFile("clip_image.bmp", system.DocumentsDirectory) ..'" "'.. system.pathForFile("clip_image.png", system.DocumentsDirectory) ..'"'

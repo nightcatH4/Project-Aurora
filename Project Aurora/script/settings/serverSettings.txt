@@ -4,8 +4,8 @@ settGroup.uiElements = {}
 
 
 local colors = {
-	bg          = { 0.08, 0.04, 0.12 },
-	panel       = { 0.14, 0.11, 0.24 },
+	bg          = { 0.10, 0.10, 0.12 },
+	panel       = { 0.14, 0.11, 0.22 },
 	inputBg     = { 0.19, 0.15, 0.32 },
 	stroke      = { 0.45, 0.32, 0.75 },
 	accent      = { 0.58, 0.36, 0.92 },
@@ -115,7 +115,7 @@ local function createStyledField(opts)
 		x = x - w * 0.5 + 8,
 		y = y - h * 0.5 - 18,
 		font = native.systemFontBold,
-		fontSize = 24
+		fontSize = 28
 	}) )
 	label.anchorX = 0
 	label:setFillColor( unpack(colors.textMuted) )

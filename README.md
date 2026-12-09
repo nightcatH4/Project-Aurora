@@ -158,7 +158,6 @@ To use all features, external utilities must be added to your system **`PATH`**:
    * *Find your microphone name:* run `ffmpeg -list_devices true -f dshow -i dummy` in your terminal.
    * *Hotkey notes:* You can bind mic toggle to the middle mouse button (`MouseMiddle`) or extra mouse buttons (e.g., `Mouse4`). Modifier keys (`Alt`, `Ctrl`, `Shift`) only work as part of a combination, not on their own.
 4. **[VTube Studio](https://denchisoft.com)** with API enabled — optional, for avatar hotkey triggers.
-5. **Audio Models:** `omnivoice` family models are used for TTS, and `crisperwhisper` for STT. Other model families will likely not work.
 
 ### 🚀 Quick Start
 

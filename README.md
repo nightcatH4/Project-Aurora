@@ -1,5 +1,7 @@
 # Project Aurora
 
+# Telegram
+https://t.me/+UPU4V7S6JKM2NjZi
 
 <img width="1330" height="755" alt="image" src="https://github.com/user-attachments/assets/584f9a6a-5e62-4540-9232-e65b8a950dbc" />
 <img width="1283" height="718" alt="image" src="https://github.com/user-attachments/assets/a84a0b61-85ca-4063-9485-14453496d81e" />

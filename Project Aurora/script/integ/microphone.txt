@@ -8,6 +8,15 @@ function startMicroAudiocpp()
 	addLogs( "START MICROPHONE AUDIOCPP" )
 	local configPath = system.pathForFile("audiocpp_server_micro.json", system.TemporaryDirectory)
 
+	local modelpath, modelfam
+	if isFULL then
+		modelpath = system.pathForFile( "progs/models/".. (progSettings.audiocpp_recognition_model or "crisperwhisper2.gguf") )
+		modelfam = progSettings.audiocpp_recognition_family or "crisperwhisper"
+	else
+		modelpath = progSettings.audiocpp_recognition_model
+		modelfam = progSettings.audiocpp_recognition_family
+	end
+
 	local configData = {
 		backend = progSettings.audiocpp_backend or "best",
 		lazy_load = false,
@@ -15,8 +24,8 @@ function startMicroAudiocpp()
 		models = {
 			{
 				id = "stt-model",
-				family = progSettings.audiocpp_recognition_family,
-				path = progSettings.audiocpp_recognition_model,
+				family = modelfam,
+				path = modelpath,
 				task = "asr",
 				mode = "offline"
 			}
@@ -34,9 +43,20 @@ function startMicroAudiocpp()
 
 	addLogs( "Config: ".. json.prettify(configData) )
 	
+	local cmd
 	local port = progSettings.audiocpp_recognition_port or 8084
-	local cmd = string.format('start /B "" audiocpp_server --config "%s" --port %s', configPath, port)
+	
+	if isFULL then
+		local exepath = system.pathForFile( "progs/audiocpp/audiocpp_server.exe" )
+		
+		cmd = string.format('start /B "" "%s" --config "%s" --port %s', exepath, configPath, port)
 
+	else
+		cmd = string.format('start /B "" audiocpp_server --config "%s" --port %s', configPath, port)
+
+	end
+
+	
 	addLogs( "Command: ".. cmd )
 
 	local result = tostring(os.execute(cmd))
@@ -144,6 +164,45 @@ function speechToText(audioPath, listener)
 	})
 end
 
+
+local function getDefaultMicId(ffmpegPath)
+	
+    local tempDir = system.pathForFile("", system.TemporaryDirectory)
+    local logPath = tempDir .. "\\dshow_devices.txt"
+
+    local cmd = string.format(
+        'start /min /wait "" cmd /c ""%s" -list_devices true -f dshow -i dummy > "%s" 2>&1"',
+        ffmpegPath, logPath
+    )
+    os.execute(cmd)
+
+    local file = io.open(logPath, "r")
+    if not file then return nil end
+    local output = file:read("*a")
+    file:close()
+
+    os.remove(logPath)
+
+    local isAudioDevice = false
+    for line in output:gmatch("[^\r\n]+") do
+        if line:find('"%s*%(audio%)') then
+            isAudioDevice = true
+
+        elseif isAudioDevice and line:find("Alternative name") then
+            local altName = line:match('Alternative name%s+"([^"]+)"')
+            if altName then
+                return altName
+            end
+			
+            isAudioDevice = false
+        end
+    end
+
+    return nil
+end
+
+
+
 local bufferFileName = "stream_buffer.raw"
 local bufferPath = system.pathForFile(bufferFileName, system.DocumentsDirectory)
 local streamStartTime = 0
@@ -160,16 +219,51 @@ function initContinuousRecord()
 	
 	local microphoneName = progSettings.microphone_name
 	
+	
 	streamStartTime = system.getTimer()
 	
-	local command = string.format(
-		'start /min ffmpeg -y -f dshow -i audio="%s" -ar 16000 -ac 1 -f s16le -flush_packets 1 "%s"',
-		microphoneName,
-		bufferPath
-	)
+	local command
+	if isFULL then
+		local exepath = system.pathForFile( "progs/ffmpeg/bin/ffmpeg.exe" )
+
+		if microphoneName == nil then
+			microphoneName = getDefaultMicId( exepath )
+
+			if microphoneName == nil then
+				native.showAlert( "No Microphone Name in Settings", "Command in cmd: ffmpeg -list_devices true -f dshow -i dummy", { "OK" } )
+
+				return false
+			end
+		end
+		
+
+		command = string.format(
+			'start /min "" "%s" -y -f dshow -i "audio=%s" -ar 16000 -ac 1 -f s16le -flush_packets 1 "%s"',
+			exepath,
+			microphoneName,
+			bufferPath
+		)
+	else
+		if microphoneName == nil then
+			microphoneName = getDefaultMicId( "ffmpeg" )
+			
+			if microphoneName == nil then
+				native.showAlert( "No Microphone Name in Settings", "Command in cmd: ffmpeg -list_devices true -f dshow -i dummy", { "OK" } )
+
+				return false
+			end
+		end
+
+		command = string.format(
+			'start /min "" ffmpeg -y -f dshow -i "audio=%s" -ar 16000 -ac 1 -f s16le -flush_packets 1 "%s"',
+			microphoneName,
+			bufferPath
+		)
+	end
 
 	
 	addLogs( "Command: ".. command )
+	print( "Command: ".. command )
 
 	local result = tostring(os.execute(command))
 
@@ -207,20 +301,37 @@ local function startRecord()
 
 		addLogs( "Record Start Time: ".. tostring(startSec) )
 		
-		local time = progSettings.delay_recording or 200
+		local time = progSettings.delay_recording or 500
 
 		timer.performWithDelay(time, function()
 			local finalWavPath = system.pathForFile(outputPath, system.DocumentsDirectory)
 			
 			addLogs( "WAV Path: ".. tostring(finalWavPath) )
+
 			
-			local cutCommand = string.format(
-				'start /b /wait "" ffmpeg -y -f s16le -ar 16000 -ac 1 -ss %.3f -t %.3f -i "%s" "%s" >nul 2>&1',
-				startSec,
-				durationSec,
-				bufferPath,
-				finalWavPath
-			)
+			local cutCommand
+			if isFULL then
+				local exepath = system.pathForFile( "progs/ffmpeg/bin/ffmpeg.exe" )
+				
+				cutCommand = string.format(
+					'start /b /wait "" "%s" -y -f s16le -ar 16000 -ac 1 -ss %.3f -t %.3f -i "%s" "%s" >nul 2>&1',
+					exepath,
+					startSec,
+					durationSec,
+					bufferPath,
+					finalWavPath
+				)
+			else
+				cutCommand = string.format(
+					'start /b /wait "" ffmpeg -y -f s16le -ar 16000 -ac 1 -ss %.3f -t %.3f -i "%s" "%s" >nul 2>&1',
+					startSec,
+					durationSec,
+					bufferPath,
+					finalWavPath
+				)
+			end
+
+			
 			addLogs( "Command: ".. cutCommand )
 			addLogs( tostring(os.execute(cutCommand)) )
 			
@@ -271,9 +382,9 @@ end
 timer.performWithDelay(50, function()
 	local keys = globalHotkey.getPressedKeys()
 	for i = 1, #keys do
-		--print(keys[i])
 		if keys[i] == MY_HOTKEY then
 			addLogs("Hotkey triggered:" .. MY_HOTKEY)
+			print("Hotkey triggered:" .. MY_HOTKEY)
 			if progSettings.microphone_active == "1" then startRecord() end
 		end
 	end
@@ -282,6 +393,24 @@ timer.performWithDelay(50, function()
 		addLogs("New image found in buffer! Saved to clip_image.bmp")
 
 		local command = 'ffmpeg -y -i "'.. system.pathForFile("clip_image.bmp", system.DocumentsDirectory) ..'" "'.. system.pathForFile("clip_image.png", system.DocumentsDirectory) ..'"'
+		
+		if isFULL then
+			local exepath = system.pathForFile( "progs/ffmpeg/bin/ffmpeg.exe" )
+			command = string.format(
+				'"%s" -y -i "%s" "%s"',
+				exepath,
+				system.pathForFile("clip_image.bmp", system.DocumentsDirectory),
+				system.pathForFile("clip_image.png", system.DocumentsDirectory)
+			)
+		else
+			command = string.format(
+				'ffmpeg -y -i "%s" "%s"',
+				system.pathForFile("clip_image.bmp", system.DocumentsDirectory),
+				system.pathForFile("clip_image.png", system.DocumentsDirectory)
+			)
+		end
+		
+		
 		addLogs( "Command: ".. command )
 		addLogs( tostring(os.execute( command )) )
 

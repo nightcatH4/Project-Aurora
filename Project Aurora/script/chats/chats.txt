@@ -420,6 +420,60 @@ function updChat()
 end
 
 
+local function excludeFile(event)
+	if event.phase == "began" then
+		display.getCurrentStage():setFocus( event.target )
+
+	elseif event.phase == "ended" or event.phase == "cancelled" then
+
+		table.remove( fileSend, event.target.i )
+		updFile()
+
+		display.getCurrentStage():setFocus( nil )
+	end
+end
+
+function updFile()
+
+	display.remove( sendFiles )
+	sendFiles = nil
+
+	if fileSend and #fileSend > 0 then
+		sendFiles = display.newGroup()
+
+		sendFiles.fon = display.newRoundedRect( sendFiles, _CW*0.5, getY(0.835), _CW*0.55, _CH*0.12, 24 )
+		sendFiles.fon:setFillColor( 0.15, 0.15, 0.15, 0.8 )
+
+		local x = _CW*0.26
+		sendFiles.obj = {}
+		for i=1, #fileSend do
+			local formatFile = string.match(fileSend[i], "[^.]+$")
+
+			sendFiles.obj[i] = display.newRoundedRect( sendFiles, x, getY(0.835), _CH*0.1, _CH*0.1, 24 )
+			sendFiles.obj[i]:setFillColor( 0.0, 0.0, 0.0, 0.8 )
+
+			sendFiles.obj[i].i = i
+
+			sendFiles.obj[i]:addEventListener( "touch", excludeFile )
+
+			sendFiles.obj[i].text = display.newText( sendFiles, formatFile, x, getY(0.835), native.systemFontBold, 32 )
+
+			x = x + _CH*0.11
+		end
+	end
+end
+
+--sendFilesfon = display.newRoundedRect( _CW*0.5, getY(0.82), _CW*0.55, _CH*0.14, 24 )
+--sendFilesfon:setFillColor( 0.15, 0.15, 0.15, 0.8 )
+
+
+
+
+
+
+
+
+
 
 function loadAsBase64(filePath)
 
@@ -483,6 +537,8 @@ function loadFile(event)
 		else
 			fileSend[#fileSend+1] = path
 		end
+
+		updFile()
 
 		display.getCurrentStage():setFocus( nil )
 	end

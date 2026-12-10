@@ -114,15 +114,26 @@ end
 
 function convertAudio(inputFilePath, outputFileName)
 
-	addLogs( "Conver Audio" )
+	addLogs( "Convert Audio" )
 
 	local outputFilePath = outputFileName
 	local cmd = ""
 
 	addLogs( "File path: " .. tostring(outputFilePath) )
 
-	cmd = string.format('start /b "" ffmpeg -loglevel quiet -y -i "%s" -acodec pcm_s16le -ac 1 -ar 16000 "%s"', 
-		inputFilePath, outputFilePath)
+	if isFULL then
+		local exepath = system.pathForFile( "progs/ffmpeg/bin/ffmpeg.exe" )
+
+		cmd = string.format(
+			'start /b "" "%s" -loglevel quiet -y -i "%s" -acodec pcm_s16le -ac 1 -ar 16000 "%s"',
+			exepath,
+			inputFilePath,
+			outputFilePath
+		)
+	else
+		cmd = string.format('start /b "" ffmpeg -loglevel quiet -y -i "%s" -acodec pcm_s16le -ac 1 -ar 16000 "%s"', 
+			inputFilePath, outputFilePath)
+	end
 
 	addLogs( "Command: " .. cmd )
 
@@ -397,7 +408,9 @@ function send(typeSend, add)
 			end
 
 			local delay = tonumber(progSettings.inactive_timer) or 150000
-			timerSend = timer.performWithDelay( delay, sendTime, -1 )
+			if delay ~= 0 then
+				timerSend = timer.performWithDelay( delay, sendTime, -1 )
+			end
 			
 		else
 			addLogs( "Error AI: " .. tostring(err) )

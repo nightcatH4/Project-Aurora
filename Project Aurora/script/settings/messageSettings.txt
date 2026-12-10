@@ -99,7 +99,7 @@ local settScroll = widget.newScrollView({
 	x = _CX,
 	y = getY(0.54),
 	width = _CW,
-	height = _CH * 0.84,
+	height = _CH * 0.90,
 	horizontalScrollDisabled = true,
 	hideBackground = true,
 	bottomPadding = 60
@@ -120,7 +120,7 @@ local function createStyledField( params )
 		x = x - cardW * 0.5 + 12,
 		y = y - cardH * 0.5 - 24,
 		font = native.systemFontBold,
-		fontSize = 28
+		fontSize = 24
 	})
 	label.anchorX = 0
 	label:setFillColor( unpack(theme.label) )
@@ -136,7 +136,7 @@ local function createStyledField( params )
 	
 	local field = native.newTextBox( x, y, cardW - 24, cardH - 16 )
 	field.isEditable = true
-	field.size = 36
+	field.size = 32
 	field.placeholder = params.placeholder or ""
 	field.sett = params.sett
 	field.text = messageSettings[params.sett] or params.default
@@ -153,9 +153,9 @@ local fullW = _CW * 0.88
 local colW  = _CW * 0.42
 local leftX = _CW * 0.27
 local rightX = _CW * 0.73
-local rowH = 95
+local rowH = 70
 local startY = 170
-local stepY = 165
+local stepY = 135
 
 
 createStyledField({
@@ -184,7 +184,7 @@ local gridParams = {
 	{ name = "penalize_nlField", title = language.messSett_PenalizeNL, sett = "penalize_nl", def = "1"   }
 }
 
-local gridStartY = startY + 210
+local gridStartY = startY + 220
 
 for i, item in ipairs(gridParams) do
 	local col = (i - 1) % 2

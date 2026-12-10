@@ -4,13 +4,15 @@ settGroup.uiElements = {}
 
 
 local colors = {
-	bg          = { 0.10, 0.10, 0.12 },
-	panel       = { 0.14, 0.11, 0.22 },
-	inputBg     = { 0.19, 0.15, 0.32 },
+	bg          = { 0.08, 0.08, 0.11 },
+	panel       = { 0.13, 0.10, 0.21 },
+	panelStroke = { 0.35, 0.25, 0.60 },
+	inputBg     = { 0.18, 0.14, 0.30 },
 	stroke      = { 0.45, 0.32, 0.75 },
-	accent      = { 0.58, 0.36, 0.92 },
-	textMain    = { 0.95, 0.94, 0.98 },
-	textMuted   = { 0.72, 0.67, 0.85 },
+	accent      = { 0.56, 0.34, 0.90 },
+	accentHover = { 0.66, 0.44, 0.98 },
+	textMain    = { 0.96, 0.95, 0.99 },
+	textMuted   = { 0.74, 0.69, 0.88 },
 	closeBtn    = { 0.85, 0.28, 0.45 } 
 }
 
@@ -22,31 +24,34 @@ local function addUI(obj)
 end
 
 
+-- Вынесена общая логика сохранения, чтобы работала и при ручном вводе, и после выбора файла
+local function saveSettingValue(sett, rawText)
+	addLogs( "SAVE SERVER SETTINGS" )
+
+	local text = rawText
+	if text == nil or text == "" then
+		text = nil
+	end
+
+	addLogs( "Setting: ".. tostring(sett) .. ", Text: ".. tostring(text) )
+
+	if creatingMod then
+		modSett[1][sett] = text
+	else
+		serverSettings[sett] = text
+
+		local file = io.open( system.pathForFile( "serverSettings.json", system.DocumentsDirectory ), "w" )
+		if file then
+			file:write( json.prettify(serverSettings) )
+			io.close( file )
+		end
+	end
+end
+
+
 local function chanceSett(event)
 	if ( event.phase == "editing" ) then
-
-		addLogs( "SAVE SERVER SETTINGS" )
-
-		local sett = event.target.sett
-
-		local text = event.target.text
-		if event.target.text == nil or event.target.text == "" then
-			text = nil
-		end
-
-		addLogs( "Setting: ".. tostring(sett) .. ", Text: ".. tostring(text) )
-
-		if creatingMod then
-			modSett[1][sett] = text
-		else
-			serverSettings[sett] = text
-
-			local file = io.open( system.pathForFile( "serverSettings.json", system.DocumentsDirectory ), "w" )
-			if file then
-				file:write( json.prettify(serverSettings) )
-				io.close( file )
-			end
-		end
+		saveSettingValue(event.target.sett, event.target.text)
 	end
 end
 
@@ -69,13 +74,14 @@ end
 
 local bgOverlay = addUI( display.newRect( _CX, _CY, _CW*2, _CH*2 ) )
 bgOverlay:setFillColor( unpack(colors.bg) )
+bgOverlay.alpha = 0.96
 
 
 local panelW, panelH = _CW * 0.9, _CH * 0.88
 local mainCard = addUI( display.newRoundedRect( _CX, _CY + _CH * 0.02, panelW, panelH, 28 ) )
 mainCard:setFillColor( unpack(colors.panel) )
-mainCard.strokeWidth = 2
-mainCard:setStrokeColor( unpack(colors.stroke) )
+mainCard.strokeWidth = 2.5
+mainCard:setStrokeColor( unpack(colors.panelStroke) )
 
 
 local titleText = addUI( display.newText({
@@ -88,8 +94,14 @@ local titleText = addUI( display.newText({
 titleText:setFillColor( unpack(colors.textMain) )
 
 
-local closeBtnSize = _CW * 0.05
-local closeX = _CX + panelW * 0.5 - closeBtnSize * 0.9
+-- Небольшая декоративная линия под заголовком
+local headerDivider = addUI( display.newRect( _CX, getY(0.145), panelW * 0.88, 2 ) )
+headerDivider:setFillColor( unpack(colors.panelStroke) )
+headerDivider.alpha = 0.5
+
+
+local closeBtnSize = _CW * 0.048
+local closeX = _CX + panelW * 0.5 - closeBtnSize * 0.95
 local closeY = getY(0.11)
 
 settGroup.closeSett = addUI( display.newRoundedRect( closeX, closeY, closeBtnSize, closeBtnSize, 16 ) )
@@ -101,7 +113,7 @@ local closeIcon = addUI( display.newText({
 	x = closeX,
 	y = closeY,
 	font = native.systemFontBold,
-	fontSize = 36
+	fontSize = 34
 }) )
 closeIcon:setFillColor( unpack(colors.textMain) )
 
@@ -109,35 +121,74 @@ closeIcon:setFillColor( unpack(colors.textMain) )
 local function createStyledField(opts)
 	local x, y, w, h = opts.x, opts.y, opts.w, opts.h
 	
-	
 	local label = addUI( display.newText({
 		text = opts.label,
 		x = x - w * 0.5 + 8,
 		y = y - h * 0.5 - 18,
 		font = native.systemFontBold,
-		fontSize = 28
+		fontSize = 26
 	}) )
 	label.anchorX = 0
 	label:setFillColor( unpack(colors.textMuted) )
 
-	
-	local boxBg = addUI( display.newRoundedRect( x, y, w, h, 16 ) )
+	-- Если нужна кнопка справа, уменьшаем ширину текстового блока и освобождаем место под кнопку
+	local btnW = opts.hasBrowse and (h * 1.15) or 0
+	local btnGap = opts.hasBrowse and 12 or 0
+	local inputW = w - btnW - btnGap
+	local inputX = x - w * 0.5 + inputW * 0.5
+
+	local boxBg = addUI( display.newRoundedRect( inputX, y, inputW, h, 16 ) )
 	boxBg:setFillColor( unpack(colors.inputBg) )
 	boxBg.strokeWidth = 2
 	boxBg:setStrokeColor( unpack(colors.stroke) )
 
-	
-	local field = native.newTextField( x, y, w - 24, h - 10 )
+	local field = native.newTextField( inputX, y, inputW - 24, h - 10 )
 	field.placeholder = opts.placeholder or ""
 	field.isEditable = true
-	field.size = 32
+	field.size = 30
 	field.sett = opts.sett
 	field.text = serverSettings[opts.sett] or opts.default or ""
 	field:addEventListener( "userInput", chanceSett )
 	
-	
 	settGroup.uiElements[#settGroup.uiElements + 1] = field
 	settGroup[opts.fieldName] = field
+
+	-- Создание кнопки выбора файла
+	if opts.hasBrowse then
+		local btnX = x + w * 0.5 - btnW * 0.5
+		local browseBtn = addUI( display.newRoundedRect( btnX, y, btnW, h, 16 ) )
+		browseBtn:setFillColor( unpack(colors.accent) )
+		browseBtn.strokeWidth = 2
+		browseBtn:setStrokeColor( unpack(colors.accentHover) )
+
+		local browseIcon = addUI( display.newText({
+			text = "📂",
+			x = btnX,
+			y = y,
+			font = native.systemFontBold,
+			fontSize = 32
+		}) )
+		browseIcon:setFillColor( unpack(colors.textMain) )
+
+		browseBtn:addEventListener( "touch", function(event)
+			if event.phase == "began" then
+				display.getCurrentStage():setFocus( event.target )
+				event.target.alpha = 0.75
+			elseif event.phase == "ended" or event.phase == "cancelled" then
+				event.target.alpha = 1.0
+				display.getCurrentStage():setFocus( nil )
+
+				if event.phase == "ended" and selectFileWindows then
+					local selectedPath = selectFileWindows(("GGUF (*.gguf)|*.gguf"))
+					if selectedPath and selectedPath ~= "" then
+						field.text = selectedPath
+						saveSettingValue(opts.sett, selectedPath)
+					end
+				end
+			end
+			return true
+		end )
+	end
 	
 	return field
 end
@@ -152,16 +203,17 @@ local fieldH = _CH * 0.058
 createStyledField({
 	fieldName = "modelPathField", sett = "modelPath",
 	label = language.servSett_ModelPath, placeholder = " ",
-	x = _CX, y = getY(0.21), w = fullW, h = fieldH
+	x = _CX, y = getY(0.215), w = fullW, h = fieldH,
+	hasBrowse = true
 })
 
 
 createStyledField({
 	fieldName = "mmprojPathField", sett = "mmprojPath",
 	label = language.servSett_MmprojPath, placeholder = " ",
-	x = _CX, y = getY(0.32), w = fullW, h = fieldH
+	x = _CX, y = getY(0.325), w = fullW, h = fieldH,
+	hasBrowse = true
 })
-
 
 
 local w4_1 = (fullW - gap * 2) * 0.30
@@ -180,6 +232,7 @@ createStyledField({
 	label = language.servSett_Port, placeholder = "8080", default = "8080",
 	x = leftEdge + w4_1 + gap + w4_2 * 0.5, y = y4, w = w4_2, h = fieldH
 })
+
 
 local w5 = (fullW - gap * 3) / 4
 local y5 = getY(0.67)
@@ -238,7 +291,8 @@ local y7 = getY(0.91)
 createStyledField({
 	fieldName = "loraPathField", sett = "loraPath",
 	label = language.servSett_LoraPath, placeholder = "",
-	x = leftEdge + w7_1 * 0.5, y = y7, w = w7_1, h = fieldH
+	x = leftEdge + w7_1 * 0.5, y = y7, w = w7_1, h = fieldH,
+	hasBrowse = true
 })
 
 createStyledField({

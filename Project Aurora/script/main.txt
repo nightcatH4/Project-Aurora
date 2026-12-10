@@ -6,6 +6,7 @@ socket = require("socket")
 
 globalHotkey = require("plugin_globalHotkey")
 
+resDir = system.ResourceDirectory
 
 _CX = display.contentCenterX
 _CY = display.contentCenterY
@@ -14,6 +15,15 @@ _CH = display.viewableContentHeight
 
 function getY(y)
 	return display.screenOriginY + (display.actualContentHeight * y)
+end
+
+if system.pathForFile("progs") ~= nil then
+	local attr = lfs.attributes( system.pathForFile("progs") )
+	if attr and attr.mode == "directory" then
+		isFULL = true
+	else
+		isFULL = false
+	end
 end
 
 
@@ -212,7 +222,28 @@ function startServer(setts)
 
 	addLogs( "START LLAMA-SERVER" )
 
-	local command = string.format('start /b "" llama-server -m "%s"', setts.modelPath)
+	local command
+
+	if isFULL then
+		local exepath = system.pathForFile( "progs/llamacpp/llama-server.exe" )
+		local modelpath = system.pathForFile( "progs/models/".. (setts.modelPath or "Ministral-3-3B.gguf") )
+		local mmprojpath = system.pathForFile( "progs/models/".. (setts.mmprojPath or "Ministral-3-3B-mmproj.gguf") )
+
+		print(mmprojpath)
+
+		command = string.format('start /b "" "%s" -m "%s"', exepath, modelpath)
+		command = command .. ' --mmproj "'.. mmprojpath .. '"'
+
+	else
+		command = string.format('start /b "" llama-server -m "%s"', setts.modelPath)
+
+		if setts.mmprojPath ~= nil and setts.mmprojPath ~= "" then
+			command = command .. ' --mmproj '.. setts.mmprojPath
+		end
+
+	end
+
+	
 	command = command .. ' --port '.. (setts.port or 8080)
 	command = command .. ' -np '.. (setts.np or 1)
 	
@@ -225,7 +256,7 @@ function startServer(setts)
 	
 	if setts.nkvo == "1" and setts.nkvo ~= "" then command = command .. ' -nkvo ' end
 	if setts.kvc ~= nil and setts.kvc ~= "" then command = command .. ' --cache-type-k '.. setts.kvc; command = command .. ' --cache-type-v '.. setts.kvc end
-	if setts.mmprojPath ~= nil and setts.mmprojPath ~= "" then command = command .. ' --mmproj '.. setts.mmprojPath end
+	
 	if setts.loraPath ~= nil and setts.loraPath ~= "" then command = command .. ' --lora '.. setts.loraPath end
 	if setts.loraScaled ~= nil and setts.loraScaled ~= "" then command = command .. ' --lora-scaled '.. setts.loraScaled end
 	

@@ -4,6 +4,15 @@ function startAudiocpp()
 	addLogs( "START AUDIOCPP_SERVER" )
 
 	local configPath = system.pathForFile("audiocpp_server.json", system.TemporaryDirectory)
+	
+	local modelpath, modelfam
+	if isFULL then
+		modelpath = system.pathForFile( "progs/models/".. (progSettings.audiocpp_model or "omnivoice.gguf") )
+		modelfam = progSettings.audiocpp_family or "omnivoice"
+	else
+		modelpath = progSettings.audiocpp_model
+		modelfam = progSettings.audiocpp_family
+	end
 
 	local configData = {
 		port = progSettings.audiocpp_port or 8083,
@@ -13,8 +22,8 @@ function startAudiocpp()
 		models = {
 			{
 				id = "tts-model",
-				family = progSettings.audiocpp_family,
-				path = progSettings.audiocpp_model,
+				family = modelfam,
+				path = modelpath,
 				task = "tts",
 				mode = "offline"
 			}
@@ -31,8 +40,17 @@ function startAudiocpp()
 	file:write(json.encode(configData))
 	file:close()
 
-	local cmd = string.format('start /B "" audiocpp_server --config "%s"', configPath)
+	local cmd
+	if isFULL then
+		local exepath = system.pathForFile( "progs/audiocpp/audiocpp_server.exe" )
+		
+		cmd = string.format('start /B "" "%s" --config "%s"', exepath, configPath)
 
+	else
+		cmd = string.format('start /B "" audiocpp_server --config "%s"', configPath)
+
+	end
+	
 	local result = tostring(os.execute(cmd))
 
 	addLogs( "Command: ".. cmd )
@@ -68,12 +86,23 @@ function generateAudio(text, output, listener)
 		language = "English"
 	}
 
+	if isFULL then
+		payload = {
+			model = "tts-model",
+			instruct = "female, young adult, high pitch, russian accent",
+			position_temperature = 1.5,
+			class_temperature = 0.0,
+			guidance_scale = 2.5,
+			num_inference_steps = 32
+		}
+	end
+
 	if progSettings and progSettings.audiocpp_command then
 		local chunk, err = loadstring("return {" .. progSettings.audiocpp_command .. "}")
 		
 		if not chunk then
 			addLogs("Error: ".. err)
-			native.showAlert( language.alert_audioPayloadTitle, language.alert_audioPayloadDesc, { "OK" } )
+			native.showAlert( language.alert_audiocppPayloadTitle, language.alert_audiocppPayloadTitle, { "OK" } )
 		else
 			addLogs("Payload = ".. "{" .. progSettings.audiocpp_command .. "}")
 
@@ -84,11 +113,9 @@ function generateAudio(text, output, listener)
 
 			if not ok then
 				addLogs("Error: ".. tostring(payload))
-				native.showAlert( language.alert_audioPayloadTitle, language.alert_audioPayloadDesc, { "OK" } )
+				native.showAlert( language.alert_audiocppPayloadTitle, language.alert_audiocppPayloadTitle, { "OK" } )
 			end
 		end
-	else
-		native.showAlert( language.alert_audioPayloadTitle, language.alert_audioPayloadDesc, { "OK" } )
 	end
 
 	if payload then payload.input = clearText(text) end

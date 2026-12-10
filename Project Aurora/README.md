@@ -151,6 +151,7 @@ To use all features, external utilities must be added to your system **`PATH`**:
    * *Find your microphone name:* run `ffmpeg -list_devices true -f dshow -i dummy` in your terminal.
    * *Hotkey notes:* You can bind mic toggle to the middle mouse button (`MouseMiddle`) or extra mouse buttons (e.g., `Mouse4`). Modifier keys (`Alt`, `Ctrl`, `Shift`) only work as part of a combination, not on their own.
 4. **[VTube Studio](https://denchisoft.com)** with API enabled — optional, for avatar hotkey triggers.
+5. **Audio Models:** `omnivoice` family models are used for TTS, and `crisperwhisper` for STT. Other model families will likely not work.
 
 ### 🚀 Quick Start
 
@@ -231,6 +232,7 @@ All logical code is located in `Resources/script/` as plain-text `.txt` Lua scri
    * *Как узнать имя микрофона:* выполните в терминале команду `ffmpeg -list_devices true -f dshow -i dummy`.
    * *Настройка биндов:* активацию/деактивацию микрофона можно назначить на колёсико (`MouseMiddle`) или дополнительные кнопки мыши (например, `Mouse4`). Комбинации поддерживаются только с `Alt`, `Ctrl`, `Shift` — отдельно эти клавиши не работают.
 4. **[VTube Studio](https://denchisoft.com)** с включённым API (опционально).
+5. **Модели для аудио:** для TTS используются модели семейства `omnivoice`, а для STT — `crisperwhisper`. Другие семейства, скорее всего, не подойдут.
 
 ### 🚀 Быстрый старт
 

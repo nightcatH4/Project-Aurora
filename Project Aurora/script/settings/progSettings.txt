@@ -1,4 +1,3 @@
-
 local widget = require( "widget" )
 local json = require( "json" )
 
@@ -7,13 +6,14 @@ progSettGroup.objs = {}
 
 
 local theme = {
-	bg        = { 0.10, 0.10, 0.12, 1.0 },
-	card      = { 0.14, 0.11, 0.22, 1.0 },
-	border    = { 0.36, 0.24, 0.56, 0.8 },
-	accent    = { 0.55, 0.32, 0.90, 1.0 },
-	text      = { 0.95, 0.93, 1.0,  1.0 },
-	label     = { 0.72, 0.65, 0.85, 1.0 },
-	section   = { 0.65, 0.45, 0.98, 1.0 }
+	bg          = { 0.08, 0.08, 0.11, 1.0 },
+	card        = { 0.14, 0.11, 0.22, 1.0 },
+	border      = { 0.36, 0.24, 0.56, 0.85 },
+	accent      = { 0.56, 0.34, 0.90, 1.0 },
+	accentHover = { 0.66, 0.44, 0.98, 1.0 },
+	text        = { 0.96, 0.95, 0.99, 1.0 },
+	label       = { 0.74, 0.69, 0.88, 1.0 },
+	section     = { 0.68, 0.48, 0.98, 1.0 }
 }
 
 
@@ -76,10 +76,14 @@ local titleText = display.newText({
 })
 titleText:setFillColor( unpack(theme.text) )
 
-local closeSize = _CW * 0.05
-local closeBtn = display.newRoundedRect( progSettGroup, _CW * 0.9, headerY, closeSize, closeSize, 30 )
+local headerDivider = display.newRect( progSettGroup, _CX, getY(0.118), _CW * 0.92, 2 )
+headerDivider:setFillColor( unpack(theme.border) )
+headerDivider.alpha = 0.6
+
+local closeSize = _CW * 0.048
+local closeBtn = display.newRoundedRect( progSettGroup, _CW * 0.91, headerY, closeSize, closeSize, 16 )
 closeBtn:setFillColor( unpack(theme.card) )
-closeBtn.strokeWidth = 3
+closeBtn.strokeWidth = 2.5
 closeBtn:setStrokeColor( unpack(theme.accent) )
 closeBtn:addEventListener( "touch", closeProgSett )
 progSettGroup.closeSett = closeBtn
@@ -90,14 +94,14 @@ local closeIcon = display.newText({
 	x = closeBtn.x,
 	y = closeBtn.y,
 	font = native.systemFontBold,
-	fontSize = 44
+	fontSize = 34
 })
 closeIcon:setFillColor( unpack(theme.text) )
 
 
 local settScroll = widget.newScrollView({
 	x = _CX,
-	y = getY(0.54),
+	y = getY(0.55),
 	width = _CW,
 	height = _CH * 0.84,
 	horizontalScrollDisabled = true,
@@ -112,7 +116,7 @@ progSettGroup.settScroll = settScroll
 local gridParams = {
 	{ section = "Audio.cpp (Озвучка)" },
 	{ name = "audiocpp_onoff", title = language.progSett_AudioActive, sett = "audiocpp_onoff", def = "0", isToggle = true },
-	{ name = "audiocpp_model", title = language.progSett_AudioModelPath, sett = "audiocpp_model", def = "", wide = true },
+	{ name = "audiocpp_model", title = language.progSett_AudioModelPath, sett = "audiocpp_model", def = "", wide = true, hasBrowse = true },
 	{ name = "audiocpp_family", title = language.progSett_AudioFamily, sett = "audiocpp_family", def = "" },
 	{ name = "audiocpp_backend", title = language.progSett_AudioBackend, sett = "audiocpp_backend", def = "" },
 	--{ name = "audiocpp_instruct", title = language.progSett_AudioInstruct, sett = "audiocpp_instruct", def = "", wide = true },
@@ -126,9 +130,9 @@ local gridParams = {
 	{ section = "Microphone" },
 	{ name = "microphone_active", title = language.progSett_MicActive, sett = "microphone_active", def = "0", isToggle = true },
 	{ name = "microphone_name", title = language.progSett_MicName, sett = "microphone_name", def = "", wide = true },
-	{ name = "audiocpp_recognition_model", title = language.progSett_SttModelPath, sett = "audiocpp_recognition_model", def = "", wide = true },
+	{ name = "audiocpp_recognition_model", title = language.progSett_SttModelPath, sett = "audiocpp_recognition_model", def = "", wide = true, hasBrowse = true },
 	{ name = "audiocpp_recognition_family", title = language.progSett_SttFamily, sett = "audiocpp_recognition_family", def = "" },
-	{ name = "delay_recording", title = language.progSett_RecEndDelay, sett = "delay_recording", def = "200" },
+	{ name = "delay_recording", title = language.progSett_RecEndDelay, sett = "delay_recording", def = "500" },
 	{ name = "micro_hotkey", title = language.progSett_MicHotkey, sett = "micro_hotkey", def = "Ctrl+X" },
 	{ name = "audiocpp_recognition_port", title = language.progSett_SttPort, sett = "audiocpp_recognition_port", def = "8084" },
 
@@ -151,18 +155,18 @@ local gridParams = {
 }
 
 
-local fullW  = _CW * 0.88
-local colW   = _CW * 0.42
+local fullW  = _CW * 0.92
+local colW   = _CW * 0.44
 local leftX  = _CW * 0.27
 local rightX = _CW * 0.73
 
-local cursorY = 30
+local cursorY = 20
 local colIndex = 0
 
 
 local function flushRow()
 	if colIndex == 1 then
-		cursorY = cursorY + 185
+		cursorY = cursorY + 170
 		colIndex = 0
 	end
 end
@@ -170,29 +174,34 @@ end
 for _, item in ipairs(gridParams) do
 	if item.section then
 		flushRow()
-		cursorY = cursorY + 45
+		cursorY = cursorY + 55
 
 		local secTitle = display.newText({
 			text = item.section,
 			x = _CX - fullW * 0.5 + 8,
 			y = cursorY,
 			font = native.systemFontBold,
-			fontSize = 28
+			fontSize = 30
 		})
 		secTitle.anchorX = 0
 		secTitle:setFillColor( unpack(theme.section) )
 		settScroll:insert( secTitle )
 
-		cursorY = cursorY + 65
+		local secLine = display.newRect( _CX, cursorY + 22, fullW, 1.5 )
+		secLine:setFillColor( unpack(theme.border) )
+		secLine.alpha = 0.45
+		settScroll:insert( secLine )
+
+		cursorY = cursorY + 55
 
 	elseif item.isToggle then
 		flushRow()
-		local cardH = 85
+		local cardH = 72
 		local y = cursorY + cardH * 0.6
 
-		local card = display.newRoundedRect( _CX, y, fullW, cardH, 24 )
+		local card = display.newRoundedRect( _CX, y, fullW, cardH, 20 )
 		card:setFillColor( unpack(theme.card) )
-		card.strokeWidth = 3
+		card.strokeWidth = 2.5
 		card:setStrokeColor( unpack(theme.border) )
 		settScroll:insert( card )
 
@@ -202,7 +211,7 @@ for _, item in ipairs(gridParams) do
 			y = y,
 			width = fullW - 180,
 			font = native.systemFontBold,
-			fontSize = 30
+			fontSize = 27
 		})
 		title.anchorX = 0
 		title:setFillColor( unpack(theme.text) )
@@ -213,13 +222,13 @@ for _, item in ipairs(gridParams) do
 		progSettings[item.sett] = currentVal
 		local isOn = (currentVal == "1")
 
-		local pillW, pillH = 110, 54
+		local pillW, pillH = 106, 50
 		local pillX = _CX + fullW * 0.5 - pillW * 0.5 - 24
 		local pill = display.newRoundedRect( pillX, y, pillW, pillH, pillH * 0.5 )
 		pill:setFillColor( unpack( isOn and theme.accent or { 0.22, 0.18, 0.32 } ) )
 		settScroll:insert( pill )
 
-		local knob = display.newCircle( pillX + (isOn and 26 or -26), y, 20 )
+		local knob = display.newCircle( pillX + (isOn and 26 or -26), y, 19 )
 		knob:setFillColor( 1, 1, 1 )
 		settScroll:insert( knob )
 
@@ -235,14 +244,14 @@ for _, item in ipairs(gridParams) do
 			return true
 		end )
 
-		cursorY = cursorY + cardH + 65
+		cursorY = cursorY + cardH + 50
 
 	else
 		local isWide = item.wide or (item.height ~= nil)
 		if isWide then flushRow() end
 
 		local cardW = isWide and fullW or colW
-		local cardH = item.height or 85
+		local cardH = item.height or 70
 		local posX  = isWide and _CX or ((colIndex == 0) and leftX or rightX)
 		local posY  = cursorY + cardH * 0.5
 
@@ -258,24 +267,67 @@ for _, item in ipairs(gridParams) do
 		label:setFillColor( unpack(theme.label) )
 		settScroll:insert( label )
 
-		
-		local card = display.newRoundedRect( posX, posY, cardW, cardH, 24 )
+		-- Расчёт ширины под кнопку выбора файла, если она включена
+		local btnW = item.hasBrowse and (cardH * 1.15) or 0
+		local btnGap = item.hasBrowse and 12 or 0
+		local inputW = cardW - btnW - btnGap
+		local inputX = posX - cardW * 0.5 + inputW * 0.5
+
+		local card = display.newRoundedRect( inputX, posY, inputW, cardH, 20 )
 		card:setFillColor( unpack(theme.card) )
-		card.strokeWidth = 3
+		card.strokeWidth = 2.5
 		card:setStrokeColor( unpack(theme.border) )
 		settScroll:insert( card )
 
-		
-		local field = native.newTextBox( posX, posY, cardW - 28, cardH - 16 )
+		local field = native.newTextBox( inputX, posY, inputW - 28, cardH - 16 )
 		field.isEditable = true
-		field.size = 32
+		field.size = 30
 		field.sett = item.sett
 		field.text = tostring(progSettings[item.sett] or item.def)
 		field:addEventListener( "userInput", onProgInput )
-		settScroll:insert( field )
 
+		settScroll:insert( field )
 		progSettGroup[item.name] = field
 		table.insert( progSettGroup.objs, item.name )
+		
+		if item.hasBrowse then
+			local btnX = posX + cardW * 0.5 - btnW * 0.5
+			local browseBtn = display.newRoundedRect( btnX, posY, btnW, cardH, 20 )
+			browseBtn:setFillColor( unpack(theme.accent) )
+			browseBtn.strokeWidth = 2.5
+			browseBtn:setStrokeColor( unpack(theme.accentHover) )
+			settScroll:insert( browseBtn )
+
+			local browseIcon = display.newText({
+				text = "📂",
+				x = btnX,
+				y = posY,
+				font = native.systemFontBold,
+				fontSize = 32
+			})
+			browseIcon:setFillColor( unpack(theme.text) )
+			settScroll:insert( browseIcon )
+
+			browseBtn:addEventListener( "touch", function(event)
+				if event.phase == "began" then
+					display.getCurrentStage():setFocus( event.target )
+					event.target.alpha = 0.75
+
+				elseif event.phase == "ended" or event.phase == "cancelled" then
+					event.target.alpha = 1.0
+					display.getCurrentStage():setFocus( nil )
+
+					if event.phase == "ended" and selectFileWindows then
+					local selectedPath = selectFileWindows("GGUF (*.gguf)|*.gguf")
+						if selectedPath and selectedPath ~= "" then
+							field.text = selectedPath
+							saveProgSett(item.sett, selectedPath)
+						end
+					end
+				end
+				return true
+			end )
+		end
 
 		if isWide then
 			cursorY = cursorY + cardH + 70
@@ -302,8 +354,5 @@ function progSettGroupVisible()
 		end
 	end
 end
-
-
 progSettGroup.isVisible = true
 progSettGroupVisible()
-

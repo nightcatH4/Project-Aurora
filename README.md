@@ -1,7 +1,8 @@
-# Project Aurora
 
 # Telegram
 https://t.me/+UPU4V7S6JKM2NjZi
+
+# Project Aurora
 
 <img width="1330" height="755" alt="image" src="https://github.com/user-attachments/assets/584f9a6a-5e62-4540-9232-e65b8a950dbc" />
 <img width="1283" height="718" alt="image" src="https://github.com/user-attachments/assets/a84a0b61-85ca-4063-9485-14453496d81e" />
@@ -157,14 +158,13 @@ To use all features, external utilities must be added to your system **`PATH`**:
 1. **`llama-server`** (from [llama.cpp](https://github.com)) — required to run LLM models.
 2. **`audiocpp_server`** (from [audio.cpp](https://github.com)) — optional, for STT/TTS features.
 3. **`ffmpeg`** — optional, for background microphone recording.
-   * *Find your microphone name:* run `ffmpeg -list_devices true -f dshow -i dummy` in your terminal.
    * *Hotkey notes:* You can bind mic toggle to the middle mouse button (`MouseMiddle`) or extra mouse buttons (e.g., `Mouse4`). Modifier keys (`Alt`, `Ctrl`, `Shift`) only work as part of a combination, not on their own.
 4. **[VTube Studio](https://denchisoft.com)** with API enabled — optional, for avatar hotkey triggers.
 
 ### 🚀 Quick Start
 
-1. Download `Project Aurora.Win32.zip` from the **[Releases](../../releases)** page and extract the archive.
-2. Ensure `llama-server` (and optionally `ffmpeg` / `audiocpp_server`) are added to your system `PATH`.
+1. Download `Project Aurora.Win32.zip` or `Project Aurora.Win32.Full.zip` from the **[Releases](../../releases)** page and extract the archive.
+2. If `Project Aurora.Win32.zip` then ensure `llama-server` (and optionally `ffmpeg` / `audiocpp_server`) are added to your system `PATH`.
 3. Run `Project Aurora.exe`.
 4. Open **Server Settings** and specify your `.gguf` model path (`Model File Path (.gguf)`) — this is the only required setting.
 
@@ -236,15 +236,14 @@ All logical code is located in `Resources/script/` as plain-text `.txt` Lua scri
 
 1. **`llama-server`** (из состава [llama.cpp](https://github.com)) — для запуска языковых моделей.
 2. **`audiocpp_server`** (из состава [audio.cpp](https://github.com)) — для распознавания и синтеза речи (опционально).
-3. **`ffmpeg`** — для фоновой записи звука с микрофона (опционально).
-   * *Как узнать имя микрофона:* выполните в терминале команду `ffmpeg -list_devices true -f dshow -i dummy`.
+3. **`ffmpeg`** — для фоновой записи звука с микрофона (опционально).\
    * *Настройка биндов:* активацию/деактивацию микрофона можно назначить на колёсико (`MouseMiddle`) или дополнительные кнопки мыши (например, `Mouse4`). Комбинации поддерживаются только с `Alt`, `Ctrl`, `Shift` — отдельно эти клавиши не работают.
 4. **[VTube Studio](https://denchisoft.com)** с включённым API (опционально).
 
 ### 🚀 Быстрый старт
 
-1. Скачайте готовую сборку `Project Aurora.Win32.zip` во вкладке **[Releases](../../releases)** и распакуйте архив.
-2. Убедитесь, что `llama-server` (и при необходимости `ffmpeg` / `audiocpp_server`) прописаны в `PATH`.
+1. Скачайте готовую сборку `Project Aurora.Win32.zip` или `Project Aurora.Win32.Full.zip` во вкладке **[Releases](../../releases)** и распакуйте архив.
+2. Если `Project Aurora.Win32.zip` то убедитесь, что `llama-server` (и при необходимости `ffmpeg` / `audiocpp_server`) прописаны в `PATH`.
 3. Запустите `Project Aurora.exe`.
 4. Откройте настройки сервера и укажите путь к вашей `.gguf` модели (`Model File Path (.gguf)`) — это единственная обязательная настройка.
 
